@@ -31,6 +31,7 @@ STACK_CONF = os.path.expanduser("~/.config/spark-vllm/stack.conf")
 STACK_SWITCH = os.path.expanduser("~/.local/bin/spark-stack-switch")
 TF_URL = os.environ.get("SPARK_TENSORFOLD_ENGINE_URL", "http://127.0.0.1:8000")
 TF_PROFILE_DEFAULT = "mia-dsv41"
+TF_PROFILES_SCRIPT = os.path.expanduser("~/.local/bin/tensorfold-profiles.sh")
 LOCKS = os.path.expanduser("~/.config/spark-vllm/locked.conf")
 FLAGS_DIR = os.path.expanduser("~/.config/spark-vllm/flags")
 ARCHIVER = os.path.expanduser("~/.local/bin/vllm-model-archive.py")
@@ -52,6 +53,29 @@ def read_stack():
     d.setdefault("STACK", "vllm")
     d.setdefault("TF_PROFILE", TF_PROFILE_DEFAULT)
     return d
+
+
+_PROFILES_CACHE = None
+
+
+def tf_profiles():
+    """Every TensorFold profile the tooling knows, from tensorfold-profiles.sh (one source of truth)."""
+    global _PROFILES_CACHE
+    if _PROFILES_CACHE is not None:
+        return _PROFILES_CACHE
+    profs = []
+    try:
+        out = subprocess.run(
+            ["bash", "-c", '. "$1"; printf "%s\\n" "$TF_PROFILES"', "tf", TF_PROFILES_SCRIPT],
+            capture_output=True, text=True, timeout=10,
+        )
+        profs = [p for p in out.stdout.split() if p]
+    except Exception:
+        profs = []
+    if not profs:
+        profs = [TF_PROFILE_DEFAULT]
+    _PROFILES_CACHE = profs
+    return profs
 
 
 def tf_serving():
@@ -284,13 +308,15 @@ def run_list():
     order = node_order(res)
     print(f"{'MODEL':44} {'ENGINE':5} {'STATE':9} "
           + " ".join(f"{n.upper():>9}" for n in order) + "  status")
-    # the second stack is not a cache entry, but it can be what the pair is serving
+    # the second stack is not a cache entry, but it can be what the pair is serving - one row per profile
     st = read_stack()
     prof = st.get("TF_PROFILE") or TF_PROFILE_DEFAULT
     blank = " ".join(f"{'':>9}" for _ in order)
-    print(f"{'tensorfold:' + prof:<44} {'tf':<5} {'stack':<9} {blank}  "
-          f"{'running' if tf_serving() else 'stopped'}"
-          f"{'  STACK' if st['STACK'] == 'tensorfold' else ''}")
+    for p in tf_profiles():
+        is_cur = st.get("STACK") == "tensorfold" and p == prof
+        print(f"{'tensorfold:' + p:<44} {'tf':<5} {'stack':<9} {blank}  "
+              f"{'running' if tf_serving() and is_cur else 'stopped'}"
+              f"{'  STACK' if is_cur else ''}")
     for m in res["models"]:
         per = m.get("nodes") or {}
         sizes = " ".join(f"{human((per.get(n) or {}).get('bytes') or 0):>9}" for n in order)
@@ -356,7 +382,7 @@ class Selector:
     def __init__(self):
         self.conf = read_conf()
         self.arch = archive_list()
-        self.models = [self.tf_row()] + self.arch.get("models", [])
+        self.models = self.tf_rows() + self.arch.get("models", [])
         self.pending = self.conf.get("MODEL_ID", "")
         self.alias = self.conf.get("SERVED_MODEL_NAME", "")
         self.msg = ""
@@ -379,12 +405,17 @@ class Selector:
         self.footer = urwid.Text("", wrap="clip")
         self.refresh()
 
-    def tf_row(self):
+    def tf_rows(self):
         st = read_stack()
-        prof = st.get("TF_PROFILE") or TF_PROFILE_DEFAULT
-        return {"id": f"tensorfold:{prof}", "tf": True, "profile": prof,
-                "engine": "tf", "state": "stack", "cached": True, "nodes": {},
-                "serving": tf_serving(), "current": st.get("STACK") == "tensorfold"}
+        cur = st.get("TF_PROFILE") or TF_PROFILE_DEFAULT
+        live = st.get("STACK") == "tensorfold"
+        serving = tf_serving()
+        rows = []
+        for p in tf_profiles():
+            rows.append({"id": f"tensorfold:{p}", "tf": True, "profile": p,
+                         "engine": "tf", "state": "stack", "cached": True, "nodes": {},
+                         "serving": serving and cur == p, "current": live and cur == p})
+        return rows
 
     def row_for(self, mid):
         for m in self.models:
@@ -442,7 +473,7 @@ class Selector:
     def reload(self):
         self.conf = read_conf()
         self.arch = archive_list()
-        self.models = [self.tf_row()] + self.arch.get("models", [])
+        self.models = self.tf_rows() + self.arch.get("models", [])
         if self.pending and not self.row_for(self.pending).get("cached"):
             self.pending = ""
         self.refresh()
@@ -826,7 +857,7 @@ class Selector:
             return True
         if key in ("r", "R"):
             self.conf = read_conf()
-            self.models = [self.tf_row()] + scan_models()
+            self.models = self.tf_rows() + scan_models()
             self.msg = "refreshed"
             self.refresh()
             return True

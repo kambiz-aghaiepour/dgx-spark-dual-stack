@@ -16,8 +16,8 @@ checkpoint it serves, and this repo ships two:
   Keep `glm53` until the 1104 stack is benchmarked and promoted.
 
 One systemd unit, `spark-tensorfold.service`, runs whichever profile `stack.conf` names, so the
-live stack is also the one that starts after a reboot. Both recipes are third-party and live
-outside this repo; both pins are **our forks** that add the container-runtime switch this pair
+live stack is also the one that starts after a reboot. All three recipes are third-party and live
+outside this repo; all three pins are **our forks** that add the container-runtime switch this pair
 runs on (`CONTAINER_RT`, `scripts/runtime.sh`), offered upstream as
 [MiaAI-Lab#113](https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks/pull/113),
 [MiaAI-Lab#246](https://github.com/MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold/pull/246) and
@@ -26,19 +26,19 @@ All forks keep upstream's licence; docker remains the upstream default.
 
 ## What it serves
 
-Both profiles share port **8000** (only one runs at a time) and neither uses an API key by
+All three profiles share port **8000** (only one runs at a time) and neither uses an API key by
 default (`API_KEY=0`; bound to 0.0.0.0 — LAN exposure is deliberate).
 
-| | `mia-dsv41` | `glm53` |
-|---|---|---|
-| Model | `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` + unquantized Engram tables (shards 47/48) | `Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` (gated) + `incoai/GLM-5.3-Flash-DFlash2` drafts |
-| Served name | `DeepSeek-V4.1-Flash-1017` | `GLM-5.3-Flash-EXL3` |
-| Checkout | `~/mia-dsv41` | `~/glm53` |
-| Weights | `/srv/mia/hf`, worker reads over NFS | `/srv/mia/glm53`, local copy on each node |
-| Container | `dsv41-1017-exl3-tf` | `glm53-flash-tf` |
-| Footprint | ~200 GB + ~110 GB rank caches per node | ~180 GB per node |
-| Context / streams | 1,048,576 · 4 · DSpark drafts · vision | **262,144** · 4 · DFlash2 drafter · vision |
-| Measured | 55.3–55.6 tok/s single stream | 41.6 tok/s single stream, 92.4 tok/s at 4 |
+| | `mia-dsv41` | `glm53` | `glm53-1104` |
+|---|---|---|---|
+| Model | `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` + unquantized Engram tables (shards 47/48) | `Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` (gated) + `incoai/GLM-5.3-Flash-DFlash2` drafts | same as `glm53` (Ablit) + MTP/DFlash2 drafts |
+| Served name | `DeepSeek-V4.1-Flash-1017` | `GLM-5.3-Flash-EXL3` | `GLM-5.3-Flash-EXL3` (identical, by design) |
+| Checkout | `~/mia-dsv41` | `~/glm53` | `~/glm1104` |
+| Weights | `/srv/mia/hf`, worker reads over NFS | `/srv/mia/glm53`, local copy on each node | `/srv/mia/glm53-1104`, worker copy (`WORKER_WEIGHTS=rsync`) |
+| Container | `dsv41-1017-exl3-tf` | `glm53-flash-tf` | `glm53-spark` |
+| Footprint | ~200 GB + ~110 GB rank caches per node | ~180 GB per node | ~176 GB per node |
+| Context / streams | 1,048,576 · 4 · DSpark drafts · vision | **262,144** · 4 · DFlash2 drafter · vision | **1,048,576 (auto)** · 4 · MTP/DFlash2 draft · vision |
+| Measured | 55.3–55.6 tok/s single stream | 41.6 tok/s single stream, 92.4 tok/s at 4 | recipe claims 62.0 code / 1,398 prefill (unmeasured on this pair) |
 
 GLM's Ablit weights are gated: the account has to accept the terms on the model page, and
 `start.sh` refuses `ABLIT=1` without `HF_TOKEN` even when the weights are already on disk.

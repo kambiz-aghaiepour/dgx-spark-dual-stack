@@ -8,6 +8,7 @@ switch surface, plus the watchdog/supervision that keeps it serving.
 |---|---|---|---|
 | **TensorFold — `mia-dsv41`** | DeepSeek-V4.1-Flash-1017 | MiaAI-Lab TensorFold recipe, EXL3 TP=2 | **55.3–55.6** measured (recipe claims 75–78) |
 | **TensorFold — `glm53`** | GLM-5.3-Flash-EXL3 (Ablit) | same engine, second profile, DFlash2 drafter | **41.6** single stream / **92.4** at 4 |
+| **TensorFold — `glm53-1104`** | GLM-5.3-Flash-EXL3 (Ablit) | current 1104 recipe, native-Zig TensorFold 1.3.0, 1M ctx | recipe claims 62.0 code / 1,398 prefill (unmeasured) |
 | **b12x** | DeepSeek-V4-Flash-Vision-Exp | `eugr/spark-vllm-docker` launcher, kernel-level b12x/MLAS build (instanttensor, MTP/B12X attention, FP8) | baseline alternate |
 | **MiaAI-native** | nvidia/Qwen3.8-Flash-Next-NVFP4 | `MiaAI-Lab/Qwen3.8-Flash-Next-Dual-DGX-Sparks` stock-vLLM image + overlay patches | **45.5 mean / 68.3 peak** |
 
@@ -125,16 +126,18 @@ both nodes first and refuses to stop TensorFold for a checkpoint that is still o
 the archive disk. Setup (mkfs/fstab/ownership), the on-disk layout and the
 exact move/verify/delete sequence are in [docs/archive.md](docs/archive.md).
 
-## Second stack: TensorFold (two profiles: DeepSeek-V4.1-Flash and GLM-5.3-Flash)
+## Second stack: TensorFold (three profiles: DeepSeek-V4.1-Flash and GLM-5.3-Flash ×2)
 
 A separate engine stack, run instead of vLLM and never beside it (one server at a time fits
 in 121 GiB/node). Port 8000 is shared with the vLLM stack; only one runs at a time. TensorFold
 is MiaAI-Lab's native Zig engine, run under **rootful podman via our `podman-support` forks**
-(docker is still each recipe's default; [runtime notes](docs/tensorfold.md)). Two profiles are
+(docker is still each recipe's default; [runtime notes](docs/tensorfold.md)). Three profiles are
 wired in, and `stack.conf`'s `TF_PROFILE` picks the live one:
 
 - **`mia-dsv41`** — DeepSeek-V4.1-Flash-1017, `~/mia-dsv41`
-- **`glm53`** — GLM-5.3-Flash-EXL3 (gated Ablit weights), `~/glm53`
+- **`glm53`** — GLM-5.3-Flash-EXL3 (gated Ablit weights), `~/glm53` — frozen 2x recipe
+- **`glm53-1104`** — GLM-5.3-Flash-EXL3 on the current 1104 recipe, `~/glm1104`; serves the
+  **same model id and port** as `glm53`, so switching between the two GLM stacks needs no client change
 
 One unit runs whichever profile is selected, so switching a profile also switches the reboot
 default:
@@ -157,7 +160,14 @@ cd ~/glm53 && ./scripts/prepare.sh            # pinned image + ~180 GB gated che
 spark-stack-switch tensorfold glm53 --apply   # first start compiles the CUDA kernels (~6 min)
 ```
 
-Switching is a row in the selector (`tensorfold:glm53` / `tensorfold:mia-dsv41`) and a CLI:
+```bash
+./scripts/setup-glm1104-recipe.sh             # clone the pinned 1104 recipe -> ~/glm1104 (+ 0600 token file)
+cd ~/glm1104 && ./scripts/prepare.sh          # native image build + ~176 GB gated checkpoint + worker copy
+spark-stack-switch tensorfold glm53-1104 --apply   # same :8000, same served name - no client change
+```
+
+Switching is a row in the selector (`tensorfold:glm53` / `tensorfold:glm53-1104` /
+`tensorfold:mia-dsv41`) and a CLI:
 `spark-stack-switch --status | tensorfold <profile> --apply | vllm --apply`.
 `~/.config/spark-vllm/stack.conf` records the choice **and** drives boot enablement: every
 switch enables the incoming stack's unit and disables the outgoing one, so a reboot comes up on
