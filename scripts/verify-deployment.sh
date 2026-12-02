@@ -154,6 +154,13 @@ if [ -f "$BIN/tensorfold-profiles.sh" ]; then
   TF_PROFILE_NOW=$(tf_profile)
   TDIR=$(tf_profile_dir "$TF_PROFILE_NOW")
   ok "profile: $TF_PROFILE_NOW - $(tf_profile_model "$TF_PROFILE_NOW")"
+  for p in $TF_PROFILES; do
+    s=$(tf_profile_setup "$p")
+    d=$(tf_profile_dir "$p")
+    [ -f "$BIN/$s" ] || bad "profile $p: installer $s missing"
+    [ -n "$d" ] || bad "profile $p: no recipe dir"
+  done
+  ok "profiles: $TF_PROFILES (installers in $BIN)"
 else
   TF_PROFILE_NOW=mia-dsv41
   TDIR="${SPARK_MIA_DIR:-$HOME/mia-dsv41}"

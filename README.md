@@ -358,6 +358,19 @@ are out of scope and referenced only).
     `scripts/setup-glm-recipe.sh` clones and pins **the fork**.
   - Weights: `Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` (gated, ~176 GB) plus
     `incoai/GLM-5.3-Flash-DFlash2` drafts, fetched by the recipe, not vendored here.
+- **TensorFold / GLM-5.3-Flash-EXL3, 1104 recipe** (the `glm53-1104` profile — same served name and port as
+  `glm53`, the current engine; promote after benchmarking):
+  - **Upstream (credit): `MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104`** — the current Mia recipe: native-Zig
+    TensorFold 1.3.0, 1,048,576-token context, cache-first scheduling
+    (<https://github.com/MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104>).
+  - **`kambiz-aghaiepour/GLM-5.3-Flash-DGX-Sparks-1104`** — **our fork**, branch **`podman-support`**:
+    the runtime switch (`CONTAINER_RT=podman`, `scripts/runtime.sh`), the podman NFS volume spelling, docker-only
+    `--shm-size`, `--cgroup-parent`, and the native-arch image build. Offered back as PR
+    **[MiaAI-Lab#88](https://github.com/MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104/pull/88)**.
+    `scripts/setup-glm1104-recipe.sh` clones and pins **the fork** to `~/glm1104`.
+  - Serves `GLM-5.3-Flash-EXL3` on port 8000, exactly as the `glm53` profile does, so `spark-stack-switch
+    tensorfold glm53-1104` changes nothing on the client side; weights land in `/srv/mia/glm53-1104` (worker copy,
+    `WORKER_WEIGHTS=rsync`).
 - **Qwen3.8-Flash-Next stack**:
   - `MiaAI-Lab/Qwen3.8-Flash-Next-Dual-DGX-Sparks` — runbook, image
     `vllm/vllm-openai:qwen38-flash-next`, overlay patches, 47k draft vocab

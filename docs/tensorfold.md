@@ -9,15 +9,20 @@ checkpoint it serves, and this repo ships two:
   checkout `~/mia-dsv41`.
 - `glm53` — **GLM-5.3-Flash-EXL3** (gated Ablit weights), from
   [GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold](https://github.com/MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold),
-  checkout `~/glm53`.
+  checkout `~/glm53`. **Frozen** — the `glm53-1104` profile is its successor.
+- `glm53-1104` — **the same model id and port** (`GLM-5.3-Flash-EXL3` : 8000) on the current
+  [GLM-5.3-Flash-DGX-Sparks-1104](https://github.com/MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104) recipe (native-Zig
+  TensorFold 1.3.0, 1M context), checkout `~/glm1104`, container `glm53-spark`, weights `/srv/mia/glm53-1104`.
+  Keep `glm53` until the 1104 stack is benchmarked and promoted.
 
 One systemd unit, `spark-tensorfold.service`, runs whichever profile `stack.conf` names, so the
 live stack is also the one that starts after a reboot. Both recipes are third-party and live
 outside this repo; both pins are **our forks** that add the container-runtime switch this pair
 runs on (`CONTAINER_RT`, `scripts/runtime.sh`), offered upstream as
-[MiaAI-Lab#113](https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks/pull/113) and
-[MiaAI-Lab#246](https://github.com/MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold/pull/246).
-Both forks keep upstream's licence; docker remains the upstream default.
+[MiaAI-Lab#113](https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks/pull/113),
+[MiaAI-Lab#246](https://github.com/MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold/pull/246) and
+[MiaAI-Lab#88](https://github.com/MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104/pull/88).
+All forks keep upstream's licence; docker remains the upstream default.
 
 ## What it serves
 

@@ -6,14 +6,15 @@
 #   spark-stack-switch vllm                              # stop TensorFold + watchdog (vLLM starts on its own)
 #   spark-stack-switch --status                          # what is written down vs what answers
 #
-# TensorFold profiles (scripts/tensorfold-profiles.sh): mia-dsv41 (DeepSeek-V4.1-Flash-1017) and
-# glm53 (GLM-5.3-Flash-EXL3). One systemd unit, spark-tensorfold.service, runs whichever profile is selected, and every
+# TensorFold profiles (scripts/tensorfold-profiles.sh): mia-dsv41 (DeepSeek-V4.1-Flash-1017),
+# glm53 (GLM-5.3-Flash-EXL3, the frozen 2x recipe) and glm53-1104 (same model id + port, the current 1104 recipe).
+# One systemd unit, spark-tensorfold.service, runs whichever profile is selected, and every
 # switch enables that unit at boot and disables the other stack's - so a reboot always comes up on the stack that was
 # live, with no second enable flag to drift.
 #
 # State lives in ~/.config/spark-vllm/stack.conf:
 #   STACK=vllm|tensorfold
-#   TF_PROFILE=mia-dsv41|glm53
+#   TF_PROFILE=mia-dsv41|glm53|glm53-1104
 #   VLLM_MODEL=<hf model id>   (the parked vLLM choice; only the default when STACK=vllm)
 # The selectors, archive helper and both watchdogs read it; a missing file means vllm.
 # stack.conf is replicated to the worker so archive decisions agree on both nodes.
