@@ -15,8 +15,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 GLM_DIR="${SPARK_GLM1104_DIR:-$HOME/glm1104}"
 GLM_REPO="${GLM1104_REPO:-https://github.com/kambiz-aghaiepour/GLM-5.3-Flash-DGX-Sparks-1104.git}"
-# podman-support: 96d0bb6 (runtime switch; upstream PR MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104#88)
-GLM_REF="${GLM1104_REF:-96d0bb6}"
+# podman-support: 11d0668 (runtime switch; upstream PR MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104#88)
+GLM_REF="${GLM1104_REF:-11d0668}"
 ENV_EXAMPLE="$ROOT/config/glm53-1104.env.example"
 
 if [ -d "$GLM_DIR/.git" ]; then
