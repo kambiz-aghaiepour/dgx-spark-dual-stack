@@ -1,0 +1,4 @@
+# stack.conf — this TP3 branch runs the TensorFold glm53-1104 stack only (no vLLM stack,
+# no other profiles: those were 2-node setups). Copy to ~/.config/spark-vllm/stack.conf.
+STACK=tensorfold
+TF_PROFILE=glm53-1104

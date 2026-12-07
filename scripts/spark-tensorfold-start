@@ -1,7 +1,7 @@
 #!/bin/bash
-# Start the TensorFold stack for spark-tensorfold.service: whichever profile stack.conf selects (see
-# scripts/tensorfold-profiles.sh). The recipe's own start.sh does the work; this wrapper gates on stack.conf, locates
-# the checkout, and hands it the secrets a profile keeps outside the checkout.
+# Start the TensorFold stack for spark-tensorfold.service: the profile stack.conf names (here
+# glm53-1104 only). The recipe's start-tp3.sh does the work (TP=3 on a switch); this wrapper gates
+# on stack.conf, locates the checkout, and hands it the secrets a profile keeps outside the checkout.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -18,8 +18,9 @@ fi
 
 PROFILE=$(tf_profile)
 DIR=$(tf_profile_dir "$PROFILE")
-[ -x "$DIR/start.sh" ] || {
-  echo "spark-tensorfold-start: profile $PROFILE needs $DIR/start.sh (run scripts/$(tf_profile_setup "$PROFILE"))" >&2
+START_SCRIPT=$(tf_profile_start_script "$PROFILE")
+[ -x "$DIR/$START_SCRIPT" ] || {
+  echo "spark-tensorfold-start: profile $PROFILE needs $DIR/$START_SCRIPT (run scripts/$(tf_profile_setup "$PROFILE"))" >&2
   exit 1
 }
 
@@ -34,5 +35,5 @@ if [ -n "$ENVF" ] && [ -f "$ENVF" ]; then
 fi
 
 echo "spark-tensorfold-start: profile $PROFILE - $(tf_profile_note "$PROFILE")"
-echo "spark-tensorfold-start: recipe $DIR"
-exec "$DIR/start.sh"
+echo "spark-tensorfold-start: recipe $DIR/$START_SCRIPT"
+exec "$DIR/$START_SCRIPT"

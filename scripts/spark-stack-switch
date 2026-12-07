@@ -1,228 +1,61 @@
 #!/bin/bash
-# Switch the pair between the two serving stacks. One stack at a time: both want the
-# whole machine (~100 GiB of 121 per node).
+# Switch the three-Spark cluster to the TensorFold stack (glm53-1104, TP=3) — the only stack on this
+# branch. The vLLM stack and the other TensorFold profiles were 2-node setups and are not here.
 #
-#   spark-stack-switch tensorfold [profile] [--apply]   # stop vLLM, start TensorFold (profile) + its watchdog
-#   spark-stack-switch vllm                              # stop TensorFold + watchdog (vLLM starts on its own)
-#   spark-stack-switch --status                          # what is written down vs what answers
-#
-# TensorFold profiles (scripts/tensorfold-profiles.sh): mia-dsv41 (DeepSeek-V4.1-Flash-1017),
-# glm53 (GLM-5.3-Flash-EXL3, the frozen 2x recipe) and glm53-1104 (same model id + port, the current 1104 recipe).
-# One systemd unit, spark-tensorfold.service, runs whichever profile is selected, and every
-# switch enables that unit at boot and disables the other stack's - so a reboot always comes up on the stack that was
-# live, with no second enable flag to drift.
+#   spark-stack-switch tensorfold --apply   # write stack.conf, enable + start the unit
+#   spark-stack-switch --status             # what is written down vs what answers
 #
 # State lives in ~/.config/spark-vllm/stack.conf:
-#   STACK=vllm|tensorfold
-#   TF_PROFILE=mia-dsv41|glm53|glm53-1104
-#   VLLM_MODEL=<hf model id>   (the parked vLLM choice; only the default when STACK=vllm)
-# The selectors, archive helper and both watchdogs read it; a missing file means vllm.
-# stack.conf is replicated to the worker so archive decisions agree on both nodes.
+#   STACK=tensorfold
+#   TF_PROFILE=glm53-1104
+# One systemd unit, spark-tensorfold.service, runs the profile; the watchdog is its boot-side guard.
 set -uo pipefail
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 CONF="${SPARK_STACK_CONF:-$HOME/.config/spark-vllm/stack.conf}"
-MODEL_CONF="${SPARK_VLLM_MODEL_CONF:-$HOME/.config/spark-vllm/model.conf}"
-REPO="${SPARK_TENSORFOLD_REPO_DIR:-$HOME/dgx-spark-dual-stack}"
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 # shellcheck source=tensorfold-profiles.sh
 . "$HERE/tensorfold-profiles.sh"
-DEFAULT_PROFILE=$(tf_default_profile)
-VLLM_URL=${SPARK_VLLM_ENGINE_URL:-http://127.0.0.1:8000}
-TF_URL=${SPARK_TENSORFOLD_ENGINE_URL:-http://127.0.0.1:8000}
-WORKER=${SPARK_VLLM_WORKER:-gx10-02}
+PROFILE=$(tf_default_profile)
+TF_URL="${SPARK_TENSORFOLD_ENGINE_URL:-http://127.0.0.1:8000}"
 
 log() { echo "[stack $(date -u +%H:%M:%SZ)] $*"; }
 die() { echo "spark-stack-switch: $*" >&2; exit 1; }
 
-read_stack() {  # echoes vllm or tensorfold
-  local s=""
-  [ -f "$CONF" ] && s=$(sed -n 's/^STACK=//p' "$CONF" | head -1)
-  case "$s" in tensorfold) echo tensorfold ;; *) echo vllm ;; esac
-}
-stack_value() {  # $1 key
-  sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1
-}
-model_id() {  # the vLLM checkpoint selected in model.conf
-  sed -n 's/^MODEL_ID=//p' "$MODEL_CONF" 2>/dev/null | head -1
-}
-write_stack() {  # $1 stack, $2 profile
-  local stack=$1 profile=${2:-$DEFAULT_PROFILE} vmodel="" body=""
-  if [ "$stack" = vllm ]; then
-    vmodel=$(model_id)
-  fi
-  [ -n "$vmodel" ] || vmodel=$(stack_value VLLM_MODEL)
-  [ -n "$vmodel" ] || vmodel=$(model_id)
-  body=$(cat <<EOF
-# Which serving stack this pair runs (managed by spark-stack-switch).
-# vllm: spark-vllm-podman.service on port 8000. tensorfold: spark-tensorfold.service on port 8000.
-# VLLM_MODEL is the parked vLLM choice; it is not the default while STACK=tensorfold.
-STACK=$stack
-TF_PROFILE=$profile
-VLLM_MODEL=$vmodel
-EOF
-)
+write_conf() {
   mkdir -p "$(dirname "$CONF")"
-  umask 077
-  printf '%s\n' "$body" > "$CONF"
-  # The archive helper runs on both nodes; keep its view of the active engine in step.
-  if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$WORKER" \
-      "mkdir -p ~/.config/spark-vllm && cat > ~/.config/spark-vllm/stack.conf" <<<"$body" 2>/dev/null; then
-    log "warning: could not write stack.conf on $WORKER (archive decisions there may use the old stack)"
-  fi
+  printf 'STACK=tensorfold\nTF_PROFILE=%s\n' "$PROFILE" > "$CONF.tmp"
+  mv "$CONF.tmp" "$CONF"
+  log "wrote $CONF (STACK=tensorfold, TF_PROFILE=$PROFILE)"
 }
-model_cached() {  # $1 head|worker, $2 model id
-  local node=$1 mid=$2 dir
-  dir=".cache/huggingface/hub/models--${mid//\//--}"
-  if [ "$node" = head ]; then
-    [ -d "$HOME/$dir" ]
+
+status() {
+  local s p dim
+  mkdir -p "$(dirname "$CONF")"
+  s=$(sed -n 's/^STACK=//p' "$CONF" 2>/dev/null | head -1); [ -n "$s" ] || s=vllm
+  p=$(sed -n 's/^TF_PROFILE=//p' "$CONF" 2>/dev/null | head -1); [ -n "$p" ] || p="$PROFILE"
+  if curl -fsS -m 5 "$TF_URL/v1/models" >/dev/null 2>&1; then dim="answer=${TF_URL#http://}"; else dim="answer=no"; fi
+  echo "stack.conf: STACK=$s TF_PROFILE=$p"
+  echo "unit: $(systemctl --user is-active spark-tensorfold 2>/dev/null || echo unknown) / watchdog: $(systemctl --user is-active spark-tensorfold-watchdog 2>/dev/null || echo unknown)"
+  echo "engine: $dim"
+}
+
+switch_tensorfold() {
+  write_conf
+  systemctl --user enable --now spark-tensorfold-watchdog.service 2>/dev/null || true
+  systemctl --user enable spark-tensorfold.service
+  if [ "${1:-}" = "--apply" ]; then
+    systemctl --user reset-failed spark-tensorfold 2>/dev/null
+    systemctl --user start spark-tensorfold
+    log "started spark-tensorfold.service (TP=3, port 8000; health gate pings the workers)"
   else
-    ssh -o BatchMode=yes -o ConnectTimeout=8 "$WORKER" "test -d \"\$HOME/$dir\"" 2>/dev/null
-  fi
-}
-require_vllm_cached() {  # refuse to stop TensorFold for a model that is not resident
-  local mid
-  mid=$(model_id)
-  [ -n "$mid" ] || mid=$(stack_value VLLM_MODEL)
-  [ -n "$mid" ] || die "no vLLM model selected (model.conf has no MODEL_ID)"
-  model_cached head "$mid" || die "vLLM model $mid is not cached on the head (archived? restore it first: vllm-model-archive.py --unarchive '$mid')"
-  model_cached worker "$mid" || die "vLLM model $mid is not cached on $WORKER (archived? restore it first: vllm-model-archive.py --unarchive '$mid')"
-}
-answers() { curl -fsS -m 3 "$1/v1/models" >/dev/null 2>&1; }
-
-# Whatever is live must be what starts after a reboot, so boot enablement is decided here and nowhere else: switching
-# a stack off at boot is part of switching it out. Without this the pair could come back on two stacks at once (both
-# want ~100 of 121 GiB per node), or on a stack that is no longer the one you left running.
-sync_boot() {  # $1 stack (vllm|tensorfold)
-  local stack=$1 u
-  if [ "$stack" = tensorfold ]; then
-    for u in spark-vllm-podman.service spark-vllm-health.service spark-vllm-warmup.service; do
-      systemctl --user disable "$u" >/dev/null 2>&1
-    done
-    systemctl --user enable spark-tensorfold.service >/dev/null 2>&1
-    systemctl --user enable spark-tensorfold-watchdog.service >/dev/null 2>&1
-    log "boot: spark-tensorfold.service + watchdog enabled, vLLM units disabled"
-  else
-    systemctl --user disable spark-tensorfold.service >/dev/null 2>&1
-    systemctl --user disable spark-tensorfold-watchdog.service >/dev/null 2>&1
-    for u in spark-vllm-podman.service spark-vllm-health.service spark-vllm-warmup.service; do
-      systemctl --user enable "$u" >/dev/null 2>&1
-    done
-    log "boot: vLLM units enabled, spark-tensorfold.service + watchdog disabled"
+    log "stack.conf written; run with --apply to start the engine"
   fi
 }
 
-boot_state() {  # one line for --status
-  local tf v
-  tf=$(systemctl --user is-enabled spark-tensorfold.service 2>/dev/null || true)
-  v=$(systemctl --user is-enabled spark-vllm-podman.service 2>/dev/null || true)
-  printf 'tensorfold=%s vllm=%s' "${tf:-unknown}" "${v:-unknown}"
-}
-
-case "${1:---status}" in
-  --status|-s)
-    cur=$(read_stack); prof=$(sed -n 's/^TF_PROFILE=//p' "$CONF" 2>/dev/null | head -1)
-    vmodel=$(sed -n 's/^VLLM_MODEL=//p' "$CONF" 2>/dev/null | head -1)
-    printf 'stack.conf:   %s%s\n' "$cur" "${prof:+ (profile $prof)}"
-    printf 'vllm model:   %s (parked unless the stack is vllm)\n' "${vmodel:-$(model_id)}"
-    printf 'tensorfold:   profile %s serves %s\n' "$(tf_profile)" "$(tf_profile_model)"
-    printf '              recipe %s\n' "$(tf_profile_dir)"
-    printf 'boot:         %s\n' "$(boot_state)"
-    if [ "$cur" = tensorfold ]; then
-      printf 'vllm:         unit %s (not the active stack)\n' \
-        "$(systemctl --user is-active spark-vllm-podman.service 2>/dev/null)"
-      printf 'tensorfold:   unit %s, watchdog %s, api %s\n' \
-        "$(systemctl --user is-active spark-tensorfold.service 2>/dev/null)" \
-        "$(systemctl --user is-active spark-tensorfold-watchdog.service 2>/dev/null)" \
-        "$(answers "$TF_URL" && echo up || echo down)"
-    else
-      printf 'vllm:         unit %s, api %s\n' \
-        "$(systemctl --user is-active spark-vllm-podman.service 2>/dev/null)" \
-        "$(answers "$VLLM_URL" && echo up || echo down)"
-      printf 'tensorfold:   unit %s, watchdog %s (not the active stack)\n' \
-        "$(systemctl --user is-active spark-tensorfold.service 2>/dev/null)" \
-        "$(systemctl --user is-active spark-tensorfold-watchdog.service 2>/dev/null)"
-    fi
-    exit 0 ;;
-  vllm|tensorfold) ;;
-  *) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+case "${1:-}" in
+  tensorfold) shift; switch_tensorfold "${1:-}" ;;
+  --status) status ;;
+  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "usage: spark-stack-switch tensorfold [--apply] | --status" ;;
 esac
-
-target=$1; shift || true
-apply=0; profile=$(tf_profile)
-for a in "$@"; do
-  case "$a" in
-    --apply) apply=1 ;;
-    -*) : ;;
-    *) profile=$a ;;
-  esac
-done
-if [ "$target" = tensorfold ]; then
-  tf_known_profile "$profile" ||
-    die "unknown TensorFold profile '$profile' (known: $TF_PROFILES; add one in scripts/tensorfold-profiles.sh)"
-fi
-
-# --- stop the other stack ----------------------------------------------------------
-if [ "$target" = tensorfold ]; then
-  # A profile change must stop the running unit before stack.conf changes: its ExecStop resolves the profile from that
-  # file, and would otherwise stop the profile we are switching *to* and leave the old containers holding the GPUs.
-  if [ "$(read_stack)" = tensorfold ] && [ "$(tf_profile)" != "$profile" ]; then
-    log "stopping profile $(tf_profile) first (its ExecStop reads stack.conf, which is about to change)"
-    systemctl --user stop spark-tensorfold-watchdog.service 2>/dev/null
-    systemctl --user stop spark-tensorfold.service 2>/dev/null
-  fi
-  # The health unit restarts vLLM within a minute, so it goes first.
-  systemctl --user stop spark-vllm-health.service 2>/dev/null
-  systemctl --user stop spark-vllm-podman.service 2>/dev/null
-  for c in vllm_node vllm-fn; do
-    podman rm -f "$c" >/dev/null 2>&1
-    ssh -o BatchMode=yes "$WORKER" "podman rm -f $c >/dev/null 2>&1" >/dev/null 2>&1
-  done
-  write_stack tensorfold "$profile"
-  log "vLLM stopped (unit + containers), stack.conf -> tensorfold/$profile ($(tf_profile_model "$profile"))"
-  sync_boot tensorfold
-else
-  # Never stop the live TensorFold stack for a vLLM checkpoint that is not resident.
-  require_vllm_cached
-  systemctl --user stop spark-tensorfold-watchdog.service 2>/dev/null
-  systemctl --user stop spark-tensorfold.service 2>/dev/null
-  write_stack vllm "$profile"
-  log "TensorFold stopped (unit + watchdog), stack.conf -> vllm"
-  sync_boot vllm
-fi
-
-if [ "$apply" = 0 ]; then
-  log "not applied (add --apply to start the $target stack here)"
-  exit 0
-fi
-
-# --- start the target stack --------------------------------------------------------
-if [ "$target" = tensorfold ]; then
-  TDIR=$(tf_profile_dir "$profile")
-  [ -x "$TDIR/start.sh" ] ||
-    die "profile $profile needs $TDIR/start.sh (run $REPO/scripts/$(tf_profile_setup "$profile"))"
-  systemctl --user reset-failed spark-tensorfold.service 2>/dev/null
-  log "starting spark-tensorfold.service as profile $profile ($(tf_profile_model "$profile"))"
-  # restart, not start: the unit is enabled at boot and exits 0 when stack.conf is vllm
-  systemctl --user restart spark-tensorfold.service || die "spark-tensorfold.service failed; see: journalctl --user -u spark-tensorfold.service -n 80"
-  systemctl --user start spark-tensorfold-watchdog.service 2>/dev/null
-  if answers "$TF_URL"; then
-    served=$(curl -fsS -m 5 "$TF_URL/v1/models" 2>/dev/null |
-      python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data") or [{}])[0].get("id",""))' 2>/dev/null || true)
-    log "tensorfold is serving $TF_URL (model ${served:-?}; profile says $(tf_profile_model "$profile"))"
-  else
-    log "warning: unit is up but $TF_URL does not answer yet"
-  fi
-else
-  systemctl --user reset-failed spark-vllm-podman.service 2>/dev/null
-  log "starting spark-vllm-podman.service ($(model_id))"
-  systemctl --user start spark-vllm-podman.service ||
-    die "spark-vllm-podman.service failed; see: journalctl --user -u spark-vllm-podman.service -n 80"
-  systemctl --user start spark-vllm-health.service 2>/dev/null
-  if answers "$VLLM_URL"; then
-    log "vllm is serving $VLLM_URL"
-  else
-    log "warning: unit is up but $VLLM_URL does not answer yet"
-  fi
-fi
-log "done: stack=$(read_stack) profile=$(tf_profile) boot=$(boot_state)"

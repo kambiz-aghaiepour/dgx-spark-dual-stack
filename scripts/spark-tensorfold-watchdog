@@ -1,9 +1,8 @@
 #!/bin/bash
 # Spark TensorFold health watchdog (systemd user service, runs as kambiz).
-# It only acts while ~/.config/spark-vllm/stack.conf says STACK=tensorfold, so it can stay
-# enabled next to spark-vllm-health: whichever stack is switched in has its own guard, and the
-# other one idles. A stack that answers but was started outside systemd (a manual
-# ~/mia-dsv41/start.sh) is left alone until it really stops answering.
+# It acts while ~/.config/spark-vllm/stack.conf says STACK=tensorfold (the TP3 branch has no
+# other stack). A stack that answers but was started outside systemd (a manual
+# ~/glm1104/start-tp3.sh) is left alone until it really stops answering.
 #
 #   spark-tensorfold-watchdog            loop (used by the unit)
 #   spark-tensorfold-watchdog check      one probe round; exit 0 healthy, 1 not
@@ -92,7 +91,7 @@ while true; do
         sleep 30
       fi ;;
     failed|inactive)
-      # A hand-started stack (~/mia-dsv41/start.sh) has no unit; do not fight it.
+      # A hand-started stack (~/glm1104/start-tp3.sh) has no unit; do not fight it.
       if probe; then
         echo "[$(date +%H:%M:%S)] WATCHDOG: unit is $s but the API answers - started outside systemd, leaving it alone"
         sleep 300

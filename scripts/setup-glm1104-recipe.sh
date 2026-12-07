@@ -1,12 +1,12 @@
 #!/bin/bash
-# Clone (or refresh) the pinned GLM-5.3-Flash *1104* recipe (MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104) and point it at
-# this cluster. The recipe is third-party and lives outside this repo, next to ~/glm53 (the frozen 2x recipe, PR #246).
-# The pin is our fork's podman-support branch (upstream PR MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104#88): same
-# CONTAINER_RT switch the whole family runs on, rootful podman.
+# Clone (or refresh) the pinned GLM-5.3-Flash *1104* recipe
+# (MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104) and point it at this three-Spark cluster.
+# The recipe is third-party and lives outside this repo, next to ~/glm1104.
+# The pin is our fork's tp3-support branch (TP=3 on a switch, scripts/tp3.sh + start-tp3.sh /
+# stop-tp3.sh + tests; rootful podman, upstream PR MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104#88).
 #
-# Profile glm53-1104 serves the SAME model id (GLM-5.3-Flash-EXL3) and the SAME port (8000) as profile glm53, so a
-# switch between them (<GLM_DIR>/scripts/local.sh notwithstanding) needs no client, proxy or Hermes change. It runs
-# under the same one unit, spark-tensorfold.service; spark-stack-switch picks the live profile and boot enablement.
+# Profile glm53-1104 serves GLM-5.3-Flash-EXL3 (Ablit) on port 8000 as TP=3; the same unit
+# spark-tensorfold.service runs it, and spark-stack-switch keeps boot enablement in step.
 #
 #   scripts/setup-glm1104-recipe.sh                    # clone/checkout the pin, write local.sh + token file
 #   GLM_DIR=/path scripts/setup-glm1104-recipe.sh
@@ -14,9 +14,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 GLM_DIR="${SPARK_GLM1104_DIR:-$HOME/glm1104}"
-GLM_REPO="${GLM1104_REPO:-https://github.com/kambiz-aghaiepour/GLM-5.3-Flash-DGX-Sparks-1104.git}"
-# podman-support: 75cccbd (runtime switch; upstream PR MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104#88)
-GLM_REF="${GLM1104_REF:-75cccbd}"
+GLM_REPO="${GLM1104_REPO:-git@github.com:kambiz-aghaiepour/GLM-5.3-Flash-DGX-Sparks-1104.git}"
+# tp3-support: 96f0867 (TP=3 on a switch: scripts/tp3.sh, start-tp3.sh, stop-tp3.sh, tests)
+GLM_REF="${GLM1104_REF:-96f0867}"
 ENV_EXAMPLE="$ROOT/config/glm53-1104.env.example"
 
 if [ -d "$GLM_DIR/.git" ]; then
@@ -35,29 +35,30 @@ git -C "$GLM_DIR" checkout -q "$GLM_REF"
 
 if [ ! -f "$GLM_DIR/scripts/local.sh" ]; then
   install -m 0644 "$ENV_EXAMPLE" "$GLM_DIR/scripts/local.sh"
-  echo "==> wrote $GLM_DIR/scripts/local.sh (edit WORKER / FABRIC_PEER / dirs)"
+  echo "==> wrote $GLM_DIR/scripts/local.sh (edit WORKER / WORKER2 / FABRIC_PEER / dirs)"
 else
   echo "==> keeping existing $GLM_DIR/scripts/local.sh"
 fi
 
-# The Ablit weights are gated, and the recipe refuses to start without HF_TOKEN in its environment even when they are
-# already on disk. Keep it out of the checkout (a git clone) and the unit file: the start wrapper loads this 0600
-# file for the glm53-1104 profile only.
-ENVF="${SPARK_GLM1104_ENV:-$HOME/.config/spark/glm53-1104.env}"
-if [ ! -f "$ENVF" ]; then
-  if tok=$(cat "$HOME/.cache/huggingface/token" 2>/dev/null) && [ -n "$tok" ]; then
-    mkdir -p "$(dirname "$ENVF")"
-    (umask 077 && printf 'HF_TOKEN=%s\n' "$tok" > "$ENVF")
-    echo "==> wrote $ENVF (0600, from ~/.cache/huggingface/token)"
-  else
-    echo "==> no ~/.cache/huggingface/token: write HF_TOKEN=hf_... into $ENVF before the first start" >&2
-  fi
+if [ -f "$GLM_DIR/scripts/runtime.sh" ] && grep -q "CONTAINER_RT" "$GLM_DIR/scripts/runtime.sh"; then
+  echo "==> runtime switch present (rootful podman via CONTAINER_RT/SUDO)"
 else
-  echo "==> keeping existing $ENVF"
+  echo "==> note: recipe runtime.sh without the CONTAINER_RT switch — pin a podman-support commit"
 fi
 
-echo
-echo "Next: edit $GLM_DIR/scripts/local.sh (WORKER / FABRIC_PEER / SERVED_NAME / PORT), then:"
-echo "  cd $GLM_DIR && ./scripts/prepare.sh     # builds the native image and downloads the gated ~176 GiB checkpoint"
-echo "  cd ~/dgx-spark-dual-stack && spark-stack-switch tensorfold glm53-1104 --apply"
-echo "  # (with the old stack still live, benchmark first; the switcher stops the watchdog + old stack for you)"
+# The gated Ablit weights need a HF token even when they are on disk (start.sh refuses ABLIT=1
+# without it). Kept outside the checkout, 0600, loaded by spark-tensorfold-start.
+TOKEN_FILE="$HOME/.config/spark/glm53-1104.env"
+if [ ! -f "$TOKEN_FILE" ]; then
+  mkdir -p "$(dirname "$TOKEN_FILE")"
+  cat > "$TOKEN_FILE" <<EOF
+# HF token for the gated Ablit weights (Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit).
+HF_TOKEN=
+EOF
+  chmod 600 "$TOKEN_FILE"
+  echo "==> wrote $TOKEN_FILE — put your HF_TOKEN in it (exported by spark-tensorfold-start)"
+else
+  echo "==> keeping $TOKEN_FILE"
+fi
+
+echo "==> next: edit $GLM_DIR/scripts/local.sh (WORKER, WORKER2, FABRIC_PEER*), then ./start-tp3.sh"

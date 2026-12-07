@@ -1,25 +1,19 @@
 #!/bin/bash
-# TensorFold is a family: one engine (MiaAI-Lab's native-Zig TensorFold), several checkpoints. A *profile* is a recipe
-# checkout plus the model it serves, and ~/.config/spark-vllm/stack.conf's TF_PROFILE picks the live one:
+# TensorFold profile: glm53-1104, the only profile on this TP3 branch. The recipe is the pinned
+# GLM-5.3-Flash-DGX-Sparks-1104 fork (kambiz-aghaiepour, branch tp3-support — TP=3 on a switch via
+# scripts/tp3.sh + start-tp3.sh/stop-tp3.sh), checkout ~/glm1104, serving GLM-5.3-Flash-EXL3 (Ablit)
+# on port 8000, TP=3 over the switch. Everything else (mia-dsv41, glm53, the vLLM stack) was a
+# 2-node setup and is not part of this branch.
 #
-#   mia-dsv41      ~/mia-dsv41      DeepSeek-V4.1-Flash-1017            container dsv41-1017-exl3-tf
-#   glm53          ~/glm53          GLM-5.3-Flash-EXL3 (Ablit, 2x recipe)  container glm53-flash-tf
-#   glm53-1104     ~/glm1104        GLM-5.3-Flash-EXL3 (Ablit, 1104 recipe)  container glm53-spark
+# One systemd unit (spark-tensorfold.service) runs the profile, and spark-stack-switch keeps that
+# unit's boot enablement in step with stack.conf.
 #
-# The 1104 recipe (MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104; our fork's podman-support branch, PR #88) serves the
-# same MODEL id and the same port as glm53, so a switch between them needs no client change. glm53 is the frozen
-# 2x recipe (PR #246) and stays until the 1104 stack is benchmarked and promoted.
-#
-# One systemd unit (spark-tensorfold.service) runs whichever profile is selected, and spark-stack-switch keeps that
-# unit's boot enablement in step with stack.conf. That is deliberate: a unit per profile would mean two enable flags
-# that can disagree, and then a reboot could come up on a stack that is not the one you left running.
-#
-# Sourced by spark-stack-switch, spark-tensorfold-start|stop and spark-tensorfold-watchdog. Overridable for tests:
-# SPARK_MIA_DIR, SPARK_GLM_DIR, SPARK_MIA_MODEL, SPARK_GLM_MODEL, SPARK_MIA_CONTAINER, SPARK_GLM_CONTAINER,
-# SPARK_GLM_ENV, SPARK_STACK_CONF.
+# Sourced by spark-stack-switch, spark-tensorfold-start|stop and spark-tensorfold-watchdog.
+# Overridable for tests: SPARK_GLM1104_DIR, SPARK_GLM1104_MODEL, SPARK_GLM1104_CONTAINER,
+# SPARK_GLM1104_ENV, SPARK_STACK_CONF.
 
-TF_PROFILES="${TF_PROFILES:-mia-dsv41 glm53 glm53-1104}"
-TF_DEFAULT_PROFILE="${TF_DEFAULT_PROFILE:-mia-dsv41}"
+TF_PROFILES="${TF_PROFILES:-glm53-1104}"
+TF_DEFAULT_PROFILE="${TF_DEFAULT_PROFILE:-glm53-1104}"
 
 tf_stack_conf() { echo "${SPARK_STACK_CONF:-$HOME/.config/spark-vllm/stack.conf}"; }
 
@@ -36,57 +30,37 @@ tf_profile() {  # the profile stack.conf names, validated; the default when it n
 }
 
 tf_profile_dir() {  # $1 profile -> the recipe checkout that serves it
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "${SPARK_GLM_DIR:-$HOME/glm53}" ;;
-    glm53-1104) echo "${SPARK_GLM1104_DIR:-$HOME/glm1104}" ;;
-    *) echo "${SPARK_MIA_DIR:-$HOME/mia-dsv41}" ;;
-  esac
+  echo "${SPARK_GLM1104_DIR:-$HOME/glm1104}"
 }
 
 tf_profile_model() {  # $1 profile -> the model id its API serves (probes, verify)
-  case "${1:-$(tf_profile)}" in
-    glm53-1104) echo "${SPARK_GLM1104_MODEL:-GLM-5.3-Flash-EXL3}" ;;
-    glm53) echo "${SPARK_GLM_MODEL:-GLM-5.3-Flash-EXL3}" ;;
-    *) echo "${SPARK_MIA_MODEL:-DeepSeek-V4.1-Flash-1017}" ;;
-  esac
+  echo "${SPARK_GLM1104_MODEL:-GLM-5.3-Flash-EXL3}"
 }
 
 tf_profile_container() {  # $1 profile -> its container name on every Spark
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "${SPARK_GLM_CONTAINER:-glm53-flash-tf}" ;;
-    glm53-1104) echo "${SPARK_GLM1104_CONTAINER:-glm53-spark}" ;;
-    *) echo "${SPARK_MIA_CONTAINER:-dsv41-1017-exl3-tf}" ;;
-  esac
+  echo "${SPARK_GLM1104_CONTAINER:-glm53-spark}"
 }
 
 tf_profile_image() {  # $1 profile -> the image repository its recipe expects
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "tensorfold-glm53" ;;
-    glm53-1104) echo "tensorfold-glm53-spark" ;;
-    *) echo "tensorfold-dsv41" ;;
-  esac
+  echo "tensorfold-glm53-spark"
 }
 
 tf_profile_env_file() {  # $1 profile -> a KEY=VALUE file start.sh needs, kept out of the checkout and the unit
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "${SPARK_GLM_ENV:-$HOME/.config/spark/glm53.env}" ;;
-    glm53-1104) echo "${SPARK_GLM1104_ENV:-$HOME/.config/spark/glm53-1104.env}" ;;
-    *) echo "" ;;
-  esac
+  echo "${SPARK_GLM1104_ENV:-$HOME/.config/spark/glm53-1104.env}"
 }
 
 tf_profile_setup() {  # $1 profile -> the installer in this repo
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "setup-glm-recipe.sh" ;;
-    glm53-1104) echo "setup-glm1104-recipe.sh" ;;
-    *) echo "setup-mia-recipe.sh" ;;
-  esac
+  echo "setup-glm1104-recipe.sh"
+}
+
+tf_profile_start_script() {  # $1 profile -> the recipe's start (TP=3 on a switch)
+  echo "start-tp3.sh"
+}
+
+tf_profile_stop_script() {  # $1 profile -> the recipe's stop
+  echo "stop-tp3.sh"
 }
 
 tf_profile_note() {  # $1 profile -> one line for logs
-  case "${1:-$(tf_profile)}" in
-    glm53) echo "GLM-5.3-Flash-EXL3 (TensorFold, Ablit weights, rootful podman)" ;;
-    glm53-1104) echo "GLM-5.3-Flash-EXL3 (TensorFold 1.3.0 native, Ablit weights, rootful podman)" ;;
-    *) echo "DeepSeek-V4.1-Flash-1017 (native-Zig TensorFold, rootful podman)" ;;
-  esac
+  echo "GLM-5.3-Flash-EXL3 (TensorFold 1.3.0 native, Ablit weights, TP=3 on a switch, rootful podman)"
 }

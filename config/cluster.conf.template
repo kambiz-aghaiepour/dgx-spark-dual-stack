@@ -1,0 +1,16 @@
+# cluster.conf — the three-Spark TensorFold (glm53-1104) cluster.
+# Sourced by deploy.sh and the health gate; copy to ~/.config/spark-vllm/cluster.conf.
+# Rank order: 0 is the head (this Spark, the API), 1-2 are the workers on the switch.
+
+NODES=(gx10-01 gx10-02 gx10-03)
+NODE_IPS=(192.168.177.11 192.168.177.12 192.168.177.13)   # fabric IP per node, rank order
+HEAD_IP="${NODE_IPS[0]}"
+WORKERS=("${NODE_IPS[@]:1}")          # ranks 1..2, in rank order
+FABRIC_IFACE=enp1s0f1np1
+IB_HCA=rocep1s0f1,roceP2p1s0f1          # one 200G rail's two PCIe functions
+IB_GID_INDEX=3
+MASTER_PORT=50000
+
+# TensorFold TP=3: rank 0 on the head, ranks 1-2 on WORKER / WORKER2.
+TP=3
+GLM_WORKERS='1 2'
