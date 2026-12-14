@@ -3,7 +3,7 @@ Description=Prometheus node exporter (DGX Spark)
 After=network.target
 
 [Service]
-ExecStart=%h/bin/node_exporter --web.listen-address=:9100 --collector.systemd --collector.ethtool --collector.hwmon
+ExecStart=%h/bin/node_exporter --web.listen-address=:9100 --collector.systemd --collector.ethtool --collector.hwmon --collector.textfile.directory=%h/dgx-metrics
 Restart=on-failure
 RestartSec=5
 

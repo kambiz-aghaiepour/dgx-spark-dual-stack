@@ -1,0 +1,7 @@
+[Unit]
+Description=DGX inference engine/model Prometheus textfile probe
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dgx-engine-info
+TimeoutStartSec=20

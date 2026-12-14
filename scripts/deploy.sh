@@ -56,6 +56,7 @@ install -m 0755 "$HERE"/scripts/spark-vllm-warmup.sh "$HOME/"
 rm -f "$HOME/.local/bin/vllm-model-select"
 "$HERE"/scripts/setup-tui-venv.sh
 install -m 0755 "$HERE"/scripts/vllm-model-select "$HOME/.local/bin/vllm-model-select"
+install -m 0755 "$HERE"/scripts/dgx-engine-info.py "$HOME/.local/bin/dgx-engine-info"
 
 echo "==> installing config -> ~/.config/spark-vllm"
 mkdir -p "$HOME/.config/spark-vllm/flags"
@@ -96,8 +97,11 @@ mkdir -p "$HOME/.config/systemd/user/spark-vllm-podman.service.d"
 install -m 0644 "$HERE"/systemd/spark-vllm-podman.service "$HOME/.config/systemd/user/"
 install -m 0644 "$HERE"/systemd/spark-vllm-health.service "$HOME/.config/systemd/user/"
 install -m 0644 "$HERE"/systemd/spark-vllm-warmup.service "$HOME/.config/systemd/user/"
-install -m 0644 "$HERE"/systemd/{spark-tensorfold.service,spark-tensorfold-watchdog.service} "$HOME/.config/systemd/user/"
-install -m 0644 "$HERE"/systemd/{node-exporter,nvidia-gpu-exporter}.service "$HOME/.config/systemd/user/"
+install -m 0644 "$HERE"/systemd/{spark-tensorfold,spark-tensorfold-watchdog,node-exporter,nvidia-gpu-exporter}.service "$HOME/.config/systemd/user/"
+install -m 0644 "$HERE"/systemd/dgx-engine-info.{service,timer} "$HOME/.config/systemd/user/"
+sudo -n install -m 0644 "$HERE"/systemd/nvidia-clock-lock.service /etc/systemd/system/ 2>/dev/null \
+  && sudo -n systemctl enable --now nvidia-clock-lock.service 2>/dev/null \
+  || echo "    clock-lock unit not installed (needs passwordless sudo; see systemd/nvidia-clock-lock.service)"
 install -m 0644 "$HERE"/systemd/override.conf "$HOME/.config/systemd/user/spark-vllm-podman.service.d/"
 systemctl --user daemon-reload
 echo "    start-select dispatch wired via override.conf (head only)"
@@ -108,6 +112,7 @@ echo "    warmup service packaged; optional exporters: systemctl --user enable -
 systemctl --user enable spark-tensorfold.service spark-tensorfold-watchdog.service >/dev/null 2>&1 || true
 echo "    tensorfold units packaged and enabled (both no-op unless stack.conf says tensorfold)"
 echo "    switch stacks with: spark-stack-switch tensorfold --apply   (back: spark-stack-switch vllm)"
+echo "    engine/model probe: systemctl --user enable --now dgx-engine-info.timer"
 
 if [ "$ALL" = 1 ]; then
   echo "==> syncing scripts to worker ($HOST_ALIAS)"

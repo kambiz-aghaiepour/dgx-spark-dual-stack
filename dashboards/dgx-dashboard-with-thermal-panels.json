@@ -38,7 +38,7 @@
       }
     ]
   },
-  "description": "vLLM + Node Exporter dashboard for DGX Spark/Qwen. Added an interactive output-tokens-per-second time-series near the top while retaining the top-row output TPS stat; moved speculative-decoding acceptance by position to the fifth row and request rate/success/errors to the following row. Includes the ultra-thin cloud-vs-local cost strip and NVIDIA-inspired visual theme: #76B900 green, dark gray, white, with amber/red reserved for operational warning states.",
+  "description": "vLLM + Node Exporter dashboard for DGX Spark/Qwen. Added an interactive output-tokens-per-second time-series near the top while retaining the top-row output TPS stat; moved speculative-decoding acceptance by position to the fifth row and request rate/success/errors to the following row. Includes the ultra-thin cloud-vs-local cost strip and NVIDIA-inspired visual theme: #76B900 green, dark gray, white, with amber/red reserved for operational warning states. Engine auto-detect: inference queries match vllm:|tensorfold: metric families on the same Prometheus, and the Engine variable resolves the active exporter. Current engine/model are auto-detected via dgx_inference_engine_info; token/throughput panels query vllm: and tensorfold: families across the whole range, so mixed-engine history remains visible.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -48,7 +48,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Cloud-equivalent cost at Claude Opus 5 API rates, split by measured cache hits/misses: $5 input (cache miss) / $0.50 input (cache read, 0.1x) / $25 output per 1M tokens. Cache WRITES (first pass, 1.25x/2x) are not separately billable from engine metrics, so with heavy prefix re-use this is a lower bound.",
       "fieldConfig": {
@@ -58,7 +58,7 @@
             "mode": "fixed"
           },
           "decimals": 2,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -100,10 +100,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "(sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 5 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.5 + sum(increase(vllm:generation_tokens_total[$__range])) * 25) / 1000000",
+          "expr": "(((sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 5 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.5 + sum(increase(vllm:generation_tokens_total[$__range])) * 25) / 1000000) or ((sum(increase(vllm:prompt_tokens_total[$__range])) * 5 + sum(increase(vllm:generation_tokens_total[$__range])) * 25) / 1000000) or vector(0)) + (((sum(increase(tensorfold:prompt_tokens_total[$__range])) * 5 + sum(increase(tensorfold:generation_tokens_total[$__range])) * 25) / 1000000) or vector(0))",
           "instant": false,
           "legendFormat": "Claude Opus 5",
           "range": true,
@@ -116,7 +116,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Cloud-equivalent cost at Claude Sonnet 5 API rates, split by measured cache hits/misses: $2 input (cache miss) / $0.20 input (cache read, 0.1x) / $10 output per 1M tokens. Cache WRITES not separately billed (lower bound under heavy prefix re-use).",
       "fieldConfig": {
@@ -126,7 +126,7 @@
             "mode": "fixed"
           },
           "decimals": 2,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -168,10 +168,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "(sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 2 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.2 + sum(increase(vllm:generation_tokens_total[$__range])) * 10) / 1000000",
+          "expr": "(((sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 2 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.2 + sum(increase(vllm:generation_tokens_total[$__range])) * 10) / 1000000) or ((sum(increase(vllm:prompt_tokens_total[$__range])) * 2 + sum(increase(vllm:generation_tokens_total[$__range])) * 10) / 1000000) or vector(0)) + (((sum(increase(tensorfold:prompt_tokens_total[$__range])) * 2 + sum(increase(tensorfold:generation_tokens_total[$__range])) * 10) / 1000000) or vector(0))",
           "instant": false,
           "legendFormat": "Claude Sonnet 5",
           "range": true,
@@ -184,7 +184,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Cloud-equivalent cost at DeepSeek-V4-Flash-0731 API rates (off-peak), split by measured cache hits/misses: $0.22 input (cache miss) / $0.007 input (cache hit) / $0.66 output per 1M tokens. Peak hours (01:00-04:00 & 06:00-10:00 UTC) double these. Prices raised 2026-08-16; source: api-docs.deepseek.com/quick_start/pricing.",
       "fieldConfig": {
@@ -194,7 +194,7 @@
             "mode": "fixed"
           },
           "decimals": 2,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -236,10 +236,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "(sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 0.22 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.007 + sum(increase(vllm:generation_tokens_total[$__range])) * 0.66) / 1000000",
+          "expr": "(((sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_compute\"}[$__range])) * 0.22 + sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range])) * 0.007 + sum(increase(vllm:generation_tokens_total[$__range])) * 0.66) / 1000000) or ((sum(increase(vllm:prompt_tokens_total[$__range])) * 0.22 + sum(increase(vllm:generation_tokens_total[$__range])) * 0.66) / 1000000) or vector(0)) + (((sum(increase(tensorfold:prompt_tokens_total[$__range])) * 0.22 + sum(increase(tensorfold:generation_tokens_total[$__range])) * 0.66) / 1000000) or vector(0))",
           "instant": false,
           "legendFormat": "DeepSeek V4 Flash",
           "range": true,
@@ -252,7 +252,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Estimated local electricity cost for selected range: 240W at $0.151/kWh.",
       "fieldConfig": {
@@ -262,7 +262,7 @@
             "mode": "fixed"
           },
           "decimals": 2,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -304,7 +304,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "vector((($__range_s) / 3600) * 0.240 * 0.151)",
@@ -319,7 +319,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt + output tokens generated within the selected Grafana time range. The large value is a range total; the small sparkline shows rate/shape, not a cumulative counter.",
       "fieldConfig": {
@@ -328,7 +328,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -370,10 +370,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(increase(vllm:prompt_tokens_total[$__range])) + sum(increase(vllm:generation_tokens_total[$__range]))",
+          "expr": "sum(increase({__name__=~\"(vllm|tensorfold):prompt_tokens_total\"}[$__range])) + sum(increase({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[$__range]))",
           "legendFormat": "total tokens",
           "range": true,
           "refId": "A"
@@ -385,7 +385,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Generated/decode tokens within the selected time range.",
       "fieldConfig": {
@@ -394,7 +394,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -436,10 +436,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(increase(vllm:generation_tokens_total[$__range]))",
+          "expr": "sum(increase({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[$__range]))",
           "legendFormat": "output tokens",
           "range": true,
           "refId": "A"
@@ -451,7 +451,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt/prefill tokens within the selected time range.",
       "fieldConfig": {
@@ -460,7 +460,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -502,10 +502,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(increase(vllm:prompt_tokens_total[$__range]))",
+          "expr": "sum(increase({__name__=~\"(vllm|tensorfold):prompt_tokens_total\"}[$__range]))",
           "legendFormat": "input tokens",
           "range": true,
           "refId": "A"
@@ -517,7 +517,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt tokens served from the prefix cache over the selected range (vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}). High = heavy prefix reuse; the cost cards price these at the discounted cache-read rate.",
       "fieldConfig": {
@@ -526,7 +526,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -568,10 +568,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(increase(vllm:prompt_tokens_by_source_total{source=\"local_cache_hit\"}[$__range]))",
+          "expr": "sum(increase({__name__=~\"(vllm|tensorfold):prompt_tokens_by_source_total\", source=\"local_cache_hit\"}[$__range]))",
           "legendFormat": "cache-hit tokens",
           "range": true,
           "refId": "A"
@@ -583,16 +583,16 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
-      "description": "Decode throughput only. This is the model actively producing answer tokens.",
+      "description": "Live decode speed: 1-minute rolling rate of generated tokens (finished increase plus in-flight delta), clamped at 0. Reads the true decode rate while requests are streaming.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -634,10 +634,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:generation_tokens_total[$__rate_interval]))",
+          "expr": "clamp_min((sum(increase({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[1m])) + (sum(delta({__name__=~\"(vllm|tensorfold):generation_tokens_running\"}[1m])) or vector(0))) / 60, 0)",
           "legendFormat": "output/sec",
           "range": true,
           "refId": "A"
@@ -649,7 +649,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Percent of vLLM KV cache blocks currently used. This is not total GPU memory; it is the allocated KV cache pressure.",
       "fieldConfig": {
@@ -659,7 +659,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -720,10 +720,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "100 * (avg(vllm:kv_cache_usage_perc) or avg(vllm:gpu_cache_usage_perc) or vector(0))",
+          "expr": "100 * (avg({__name__=~\"(vllm|tensorfold):kv_cache_usage_perc\"}) or avg({__name__=~\"(vllm|tensorfold):gpu_cache_usage_perc\"}) or vector(0))",
           "legendFormat": "KV cache %",
           "range": true,
           "refId": "A"
@@ -735,7 +735,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "0% can be normal if prefix caching is disabled or if prompts are not being reused.",
       "fieldConfig": {
@@ -746,7 +746,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -799,10 +799,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "100 * ((sum(rate(vllm:prefix_cache_hits[$__rate_interval])) or sum(rate(vllm:prefix_cache_hits_total[$__rate_interval])) or vector(0)) / clamp_min((sum(rate(vllm:prefix_cache_queries[$__rate_interval])) or sum(rate(vllm:prefix_cache_queries_total[$__rate_interval])) or vector(0)), 1))",
+          "expr": "100 * ((sum(rate({__name__=~\"(vllm|tensorfold):prefix_cache_hits\"}[$__rate_interval])) or sum(rate({__name__=~\"(vllm|tensorfold):prefix_cache_hits_total\"}[$__rate_interval]))) / clamp_min((sum(rate({__name__=~\"(vllm|tensorfold):prefix_cache_queries\"}[$__rate_interval])) or sum(rate({__name__=~\"(vllm|tensorfold):prefix_cache_queries_total\"}[$__rate_interval]))), 1))",
           "legendFormat": "prefix hit %",
           "range": true,
           "refId": "A"
@@ -814,7 +814,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "How long users wait before the first streamed token appears. Sensitive to prompt size, queueing, and prefill.",
       "fieldConfig": {
@@ -857,7 +857,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -952,10 +952,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_to_first_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "range": true,
           "refId": "A"
@@ -963,10 +963,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_to_first_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "range": true,
           "refId": "B"
@@ -974,10 +974,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_to_first_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "range": true,
           "refId": "C"
@@ -989,7 +989,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Running = actively being served. Waiting = queued but not yet scheduled. Swapped = KV/cache pressure caused requests to be moved out of active GPU cache.",
       "fieldConfig": {
@@ -1032,7 +1032,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1127,10 +1127,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(vllm:num_requests_running)",
+          "expr": "sum({__name__=~\"(vllm|tensorfold):num_requests_running\"})",
           "legendFormat": "running",
           "range": true,
           "refId": "A"
@@ -1138,10 +1138,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(vllm:num_requests_waiting)",
+          "expr": "sum({__name__=~\"(vllm|tensorfold):num_requests_waiting\"})",
           "legendFormat": "waiting",
           "range": true,
           "refId": "B"
@@ -1149,10 +1149,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(vllm:num_requests_swapped) or vector(0)",
+          "expr": "sum({__name__=~\"(vllm|tensorfold):num_requests_swapped\"}) or vector(0)",
           "legendFormat": "swapped",
           "range": true,
           "refId": "C"
@@ -1164,7 +1164,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Host RAM utilization from Node Exporter.",
       "fieldConfig": {
@@ -1174,7 +1174,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1235,7 +1235,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * (1 - (node_memory_MemAvailable_bytes{dgx_spark=\"true\"} / node_memory_MemTotal_bytes{dgx_spark=\"true\"}))",
@@ -1250,7 +1250,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Host CPU utilization from Node Exporter.",
       "fieldConfig": {
@@ -1260,7 +1260,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1321,7 +1321,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\",dgx_spark=\"true\"}[$__rate_interval])))",
@@ -1336,7 +1336,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Root filesystem space utilization.",
       "fieldConfig": {
@@ -1346,7 +1346,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1407,7 +1407,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\",dgx_spark=\"true\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\",dgx_spark=\"true\"})",
@@ -1422,7 +1422,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Overall speculative-decoding draft-token acceptance rate. Calculated as accepted draft tokens / drafted tokens over Grafana's current rate interval. Higher means more proposed draft tokens are being accepted by the target model.",
       "fieldConfig": {
@@ -1434,7 +1434,7 @@
           "decimals": 1,
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1487,10 +1487,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "100 * sum(rate(vllm:spec_decode_num_accepted_tokens_total[$__rate_interval])) / clamp_min(sum(rate(vllm:spec_decode_num_draft_tokens_total[$__rate_interval])), 0.000001)",
+          "expr": "100 * sum(rate({__name__=~\"(vllm|tensorfold):spec_decode_num_accepted_tokens_total\"}[$__rate_interval])) / clamp_min(sum(rate({__name__=~\"(vllm|tensorfold):spec_decode_num_draft_tokens_total\"}[$__rate_interval])), 0.000001)",
           "legendFormat": "accepted draft tokens",
           "range": true,
           "refId": "A"
@@ -1502,9 +1502,9 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
-      "description": "Interactive output/decode token throughput over time. Hover to inspect exact output tokens per second while preserving the top-row OUTPUT TOKENS / SEC headline.",
+      "description": "Live decode speed over time: 1-minute rolling rate of generated tokens (finished increase plus in-flight delta), clamped at 0. Active generations show their true decode rate instead of 0 until they finish.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1545,7 +1545,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1610,10 +1610,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:generation_tokens_total[$__rate_interval]))",
+          "expr": "clamp_min((sum(increase({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[1m])) + (sum(delta({__name__=~\"(vllm|tensorfold):generation_tokens_running\"}[1m])) or vector(0))) / 60, 0)",
           "legendFormat": "output tokens/sec",
           "range": true,
           "refId": "A"
@@ -1625,7 +1625,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt/prefill tokens and output/decode tokens per second over time.",
       "fieldConfig": {
@@ -1668,7 +1668,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1748,10 +1748,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:generation_tokens_total[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[$__rate_interval]))",
           "legendFormat": "output t/s",
           "range": true,
           "refId": "A"
@@ -1759,10 +1759,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:prompt_tokens_total[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):prompt_tokens_total\"}[$__rate_interval]))",
           "legendFormat": "prompt t/s",
           "range": true,
           "refId": "B"
@@ -1770,10 +1770,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:generation_tokens_total[$__rate_interval])) + sum(rate(vllm:prompt_tokens_total[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[$__rate_interval])) + sum(rate({__name__=~\"(vllm|tensorfold):prompt_tokens_total\"}[$__rate_interval]))",
           "legendFormat": "total t/s",
           "range": true,
           "refId": "C"
@@ -1785,7 +1785,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt tokens/sec indicates prefill/context ingestion. Output tokens/sec indicates decode generation. Large prompt bursts with low output TPS usually means context/prefill dominated workload.",
       "fieldConfig": {
@@ -1828,7 +1828,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1908,10 +1908,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:prompt_tokens_total[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):prompt_tokens_total\"}[$__rate_interval]))",
           "legendFormat": "prompt tokens/sec",
           "range": true,
           "refId": "A"
@@ -1919,10 +1919,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:generation_tokens_total[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):generation_tokens_total\"}[$__rate_interval]))",
           "legendFormat": "output tokens/sec",
           "range": true,
           "refId": "B"
@@ -1934,7 +1934,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Speculative-decoding acceptance by draft position. Each bar is accepted tokens at that position / speculative drafts. vLLM labels positions zero-based: Position 0 is the first proposed draft token, Position 1 is the second, and so on. The panel automatically shows however many positions vLLM exposes for the configured num_speculative_tokens.",
       "fieldConfig": {
@@ -1946,7 +1946,7 @@
           "decimals": 1,
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1996,10 +1996,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (position) (rate(vllm:spec_decode_num_accepted_tokens_per_pos_total[$__rate_interval])) / scalar(clamp_min(sum(rate(vllm:spec_decode_num_drafts_total[$__rate_interval])), 0.000001))",
+          "expr": "100 * sum by (position) (rate({__name__=~\"(vllm|tensorfold):spec_decode_num_accepted_tokens_per_pos_total\"}[$__rate_interval])) / scalar(clamp_min(sum(rate({__name__=~\"(vllm|tensorfold):spec_decode_num_drafts_total\"}[$__rate_interval])), 0.000001))",
           "legendFormat": "Position {{position}}",
           "range": true,
           "refId": "A"
@@ -2011,7 +2011,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "API request flow. Non-2xx should normally stay at zero unless clients are disconnecting, timing out, or sending bad requests.",
       "fieldConfig": {
@@ -2054,7 +2054,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2134,10 +2134,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(http_requests_total{handler=~\"/v1/.*\"}[$__rate_interval]))",
+          "expr": "(sum(rate(http_requests_total{handler=~\"/v1/.*\"}[$__rate_interval]))) or sum(rate({__name__=~\"(vllm|tensorfold):e2e_request_latency_seconds_count\"}[$__rate_interval]))",
           "legendFormat": "all requests/sec",
           "range": true,
           "refId": "A"
@@ -2145,7 +2145,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(http_requests_total{handler=~\"/v1/.*\",status=~\"2..\"}[$__rate_interval]))",
@@ -2156,7 +2156,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(http_requests_total{handler=~\"/v1/.*\",status!~\"2..\"}[$__rate_interval]))",
@@ -2171,7 +2171,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Scheduler wait time before work starts. This is one of the clearest contention signals.",
       "fieldConfig": {
@@ -2214,7 +2214,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2309,10 +2309,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:request_queue_time_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_queue_time_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "range": true,
           "refId": "A"
@@ -2320,10 +2320,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_queue_time_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_queue_time_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "range": true,
           "refId": "B"
@@ -2331,10 +2331,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:request_queue_time_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_queue_time_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "range": true,
           "refId": "C"
@@ -2346,7 +2346,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Total request duration from arrival to completion.",
       "fieldConfig": {
@@ -2389,7 +2389,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2484,10 +2484,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):e2e_request_latency_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "range": true,
           "refId": "A"
@@ -2495,10 +2495,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):e2e_request_latency_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "range": true,
           "refId": "B"
@@ -2506,10 +2506,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):e2e_request_latency_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "range": true,
           "refId": "C"
@@ -2521,7 +2521,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Time between generated output tokens. Lower is better for streaming responsiveness. Moved out of the top row because it is a latency diagnostic, not a throughput headline.",
       "fieldConfig": {
@@ -2564,7 +2564,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2659,10 +2659,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[$__rate_interval]))) or histogram_quantile(0.50, sum by (le) (rate(vllm:time_per_output_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):inter_token_latency_seconds_bucket\"}[$__rate_interval]))) or histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_per_output_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "range": true,
           "refId": "A"
@@ -2670,10 +2670,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[$__rate_interval]))) or histogram_quantile(0.95, sum by (le) (rate(vllm:time_per_output_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):inter_token_latency_seconds_bucket\"}[$__rate_interval]))) or histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_per_output_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "range": true,
           "refId": "B"
@@ -2681,10 +2681,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[$__rate_interval]))) or histogram_quantile(0.99, sum by (le) (rate(vllm:time_per_output_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):inter_token_latency_seconds_bucket\"}[$__rate_interval]))) or histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):time_per_output_token_seconds_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "range": true,
           "refId": "C"
@@ -2696,7 +2696,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Engine iteration metrics if exposed by your vLLM version.",
       "fieldConfig": {
@@ -2739,7 +2739,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2834,10 +2834,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:iteration_tokens_total_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):iteration_tokens_total_bucket\"}[$__rate_interval])))",
           "legendFormat": "iteration p50 tokens",
           "range": true,
           "refId": "A"
@@ -2845,10 +2845,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum(rate(vllm:iteration_tokens_total_count[$__rate_interval]))",
+          "expr": "sum(rate({__name__=~\"(vllm|tensorfold):iteration_tokens_total_count\"}[$__rate_interval]))",
           "legendFormat": "iterations/sec",
           "range": true,
           "refId": "B"
@@ -2860,7 +2860,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Prompt token size distribution for completed requests.",
       "fieldConfig": {
@@ -2903,7 +2903,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2951,10 +2951,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:request_prompt_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_prompt_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50 prompt tokens",
           "range": true,
           "refId": "A"
@@ -2962,10 +2962,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_prompt_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_prompt_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95 prompt tokens",
           "range": true,
           "refId": "B"
@@ -2973,10 +2973,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:request_prompt_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_prompt_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99 prompt tokens",
           "range": true,
           "refId": "C"
@@ -2988,7 +2988,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Generated token size distribution for completed requests.",
       "fieldConfig": {
@@ -3031,7 +3031,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3079,10 +3079,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:request_generation_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_generation_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50 output tokens",
           "range": true,
           "refId": "A"
@@ -3090,10 +3090,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_generation_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_generation_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95 output tokens",
           "range": true,
           "refId": "B"
@@ -3101,10 +3101,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:request_generation_tokens_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate({__name__=~\"(vllm|tensorfold):request_generation_tokens_bucket\"}[$__rate_interval])))",
           "legendFormat": "p99 output tokens",
           "range": true,
           "refId": "C"
@@ -3116,7 +3116,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Useful when you temporarily run or compare multiple vLLM model names.",
       "fieldConfig": {
@@ -3125,7 +3125,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3175,10 +3175,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum by (model_name) (rate(vllm:generation_tokens_total[$__rate_interval]))",
+          "expr": "sum by (model_name) (rate(vllm:generation_tokens_total[$__rate_interval])) or label_replace(sum(rate(tensorfold:generation_tokens_total[$__rate_interval])), \"model_name\", \"$model\", \"\", \"\")",
           "legendFormat": "{{model_name}} output t/s",
           "range": true,
           "refId": "A"
@@ -3190,7 +3190,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -3198,7 +3198,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3248,10 +3248,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[$__rate_interval]))) or label_replace(histogram_quantile(0.95, sum by (le) (rate(tensorfold:time_to_first_token_seconds_bucket[$__rate_interval]))), \"model_name\", \"$model\", \"\", \"\")",
           "legendFormat": "{{model_name}} p95 TTFT",
           "range": true,
           "refId": "A"
@@ -3263,14 +3263,14 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3328,10 +3328,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "sum by (model_name) (vllm:num_requests_waiting)",
+          "expr": "sum by (model_name) (vllm:num_requests_waiting) or label_replace(sum(tensorfold:requests_waiting), \"model_name\", \"$model\", \"\", \"\")",
           "legendFormat": "{{model_name}} waiting",
           "range": true,
           "refId": "A"
@@ -3343,7 +3343,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "HTTP request duration by handler if FastAPI instrumentation is exposed.",
       "fieldConfig": {
@@ -3386,7 +3386,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3481,7 +3481,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (le, handler) (rate(http_request_duration_seconds_bucket[$__rate_interval])))",
@@ -3496,7 +3496,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Python process metrics if exposed by your vLLM Prometheus client mode.",
       "fieldConfig": {
@@ -3539,7 +3539,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3604,7 +3604,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "process_resident_memory_bytes",
@@ -3615,7 +3615,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "rate(process_cpu_seconds_total[$__rate_interval])",
@@ -3630,7 +3630,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "1-minute Linux load average divided by CPU core count. Under 1.0/core normally means no CPU run-queue contention.",
       "fieldConfig": {
@@ -3641,7 +3641,7 @@
           },
           "max": 2,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3683,7 +3683,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "(node_load1{dgx_spark=\"true\"} / scalar(count(count by (cpu) (node_cpu_seconds_total{mode=\"idle\",dgx_spark=\"true\"})))) or vector(0)",
@@ -3698,7 +3698,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Network receive/transmit bytes per second across non-container interfaces.",
       "fieldConfig": {
@@ -3707,7 +3707,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3781,7 +3781,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|br.*|veth.*\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -3792,7 +3792,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|br.*|veth.*\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -3807,7 +3807,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Disk read/write bytes per second.",
       "fieldConfig": {
@@ -3816,7 +3816,7 @@
             "fixedColor": "#76B900",
             "mode": "fixed"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3890,7 +3890,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_read_bytes_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -3901,7 +3901,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_written_bytes_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -3916,7 +3916,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "CPU breakdown. Watch iowait if disk stalls line up with vLLM latency.",
       "fieldConfig": {
@@ -3959,7 +3959,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4054,7 +4054,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * avg(rate(node_cpu_seconds_total{mode=\"user\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4065,7 +4065,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * avg(rate(node_cpu_seconds_total{mode=\"system\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4076,7 +4076,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "100 * avg(rate(node_cpu_seconds_total{mode=\"iowait\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4091,7 +4091,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Memory used, available, and cache.",
       "fieldConfig": {
@@ -4134,7 +4134,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4214,7 +4214,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "node_memory_MemTotal_bytes{dgx_spark=\"true\"} - node_memory_MemAvailable_bytes{dgx_spark=\"true\"}",
@@ -4225,7 +4225,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "node_memory_MemAvailable_bytes{dgx_spark=\"true\"}",
@@ -4236,7 +4236,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "node_memory_Cached_bytes{dgx_spark=\"true\"}",
@@ -4251,7 +4251,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Network receive/transmit throughput over time.",
       "fieldConfig": {
@@ -4294,7 +4294,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4374,7 +4374,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|br.*|veth.*\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4385,7 +4385,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|br.*|veth.*\",dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4400,7 +4400,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Disk read/write bytes per second over time.",
       "fieldConfig": {
@@ -4443,7 +4443,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4523,7 +4523,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_read_bytes_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4534,7 +4534,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_written_bytes_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4549,7 +4549,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Disk operations per second.",
       "fieldConfig": {
@@ -4592,7 +4592,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4672,7 +4672,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_reads_completed_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4683,7 +4683,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "sum(rate(node_disk_writes_completed_total{dgx_spark=\"true\"}[$__rate_interval]))",
@@ -4698,7 +4698,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "description": "Filesystem usage by mountpoint.",
       "fieldConfig": {
@@ -4708,7 +4708,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4766,11 +4766,11 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\",dgx_spark=\"true\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\",dgx_spark=\"true\"})",
-          "legendFormat": "{{mountpoint}}",
+          "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\",dgx_spark=\"true\",host_id=~\"gx10-.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\",dgx_spark=\"true\",host_id=~\"gx10-.*\"})",
+          "legendFormat": "{{mountpoint}} ({{host_id}})",
           "range": true,
           "refId": "A"
         }
@@ -4787,20 +4787,20 @@
         "y": 67
       },
       "id": 119,
-      "title": "DGX SPARK GB10 \u2014 GPU HARDWARE (nvidia_gpu_exporter)",
+      "title": "DGX SPARK GB10 — GPU HARDWARE (nvidia_gpu_exporter)",
       "type": "row"
     },
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4823,7 +4823,7 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 6,
+        "w": 12,
         "x": 0,
         "y": 68
       },
@@ -4850,29 +4850,29 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "nvidia_smi_temperature_gpu{dgx_spark=\"true\"}",
+          "expr": "nvidia_smi_temperature_gpu{dgx_spark=\"true\",host_id=~\"gx10-.*\"}",
           "legendFormat": "{{host_id}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "GPU TEMPERATURE (\u00b0C)",
+      "title": "GPU TEMPERATURE (°C)",
       "type": "stat"
     },
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4895,8 +4895,8 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 6,
-        "x": 6,
+        "w": 12,
+        "x": 12,
         "y": 68
       },
       "id": 108,
@@ -4922,10 +4922,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "nvidia_smi_temperature_gpu_tlimit{dgx_spark=\"true\"}",
+          "expr": "nvidia_smi_temperature_gpu_tlimit{dgx_spark=\"true\",host_id=~\"gx10-.*\"}",
           "legendFormat": "{{host_id}}",
           "range": true,
           "refId": "A"
@@ -4935,16 +4935,30 @@
       "type": "stat"
     },
     {
+      "collapsed": false,
+      "datasource": null,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 74
+      },
+      "id": 121,
+      "panels": [],
+      "title": "GPU POWER & UTILIZATION",
+      "type": "row"
+    },
+    {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -4967,9 +4981,9 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 6,
-        "x": 12,
-        "y": 68
+        "w": 12,
+        "x": 0,
+        "y": 75
       },
       "id": 109,
       "options": {
@@ -4994,10 +5008,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "nvidia_smi_power_draw_watts{dgx_spark=\"true\"}",
+          "expr": "nvidia_smi_power_draw_watts{dgx_spark=\"true\",host_id=~\"gx10-.*\"}",
           "legendFormat": "{{host_id}}",
           "range": true,
           "refId": "A"
@@ -5009,7 +5023,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5018,7 +5032,7 @@
           },
           "max": 100,
           "min": 0,
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5041,9 +5055,9 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 6,
-        "x": 18,
-        "y": 68
+        "w": 12,
+        "x": 12,
+        "y": 75
       },
       "id": 110,
       "options": {
@@ -5068,10 +5082,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
-          "expr": "nvidia_smi_utilization_gpu_ratio{dgx_spark=\"true\"} * 100",
+          "expr": "nvidia_smi_utilization_gpu_ratio{dgx_spark=\"true\",host_id=~\"gx10-.*\"} * 100",
           "legendFormat": "{{host_id}}",
           "range": true,
           "refId": "A"
@@ -5124,7 +5138,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5141,7 +5155,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 81
       },
       "id": 111,
       "options": {
@@ -5199,7 +5213,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5240,7 +5254,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5257,7 +5271,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 81
       },
       "id": 112,
       "options": {
@@ -5288,7 +5302,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_temperature_gpu_tlimit{dgx_spark=\"true\"}",
@@ -5297,13 +5311,13 @@
           "refId": "A"
         }
       ],
-      "title": "GPU TLIMIT INCREASE (60\u00b0C+ \u2192 throttling risk)",
+      "title": "GPU TLIMIT INCREASE (60°C+ → throttling risk)",
       "type": "timeseries"
     },
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5344,7 +5358,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5393,7 +5407,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 81
+        "y": 88
       },
       "id": 113,
       "options": {
@@ -5424,7 +5438,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_clocks_current_sm_clock_hz{dgx_spark=\"true\"} / 1e9",
@@ -5435,7 +5449,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_clocks_max_sm_clock_hz{dgx_spark=\"true\"} / 1e9",
@@ -5450,7 +5464,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5491,7 +5505,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5508,7 +5522,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 81
+        "y": 88
       },
       "id": 114,
       "options": {
@@ -5539,7 +5553,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_utilization_gpu_ratio{dgx_spark=\"true\"} * 100",
@@ -5554,7 +5568,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5595,7 +5609,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5612,7 +5626,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 88
+        "y": 95
       },
       "id": 115,
       "options": {
@@ -5643,7 +5657,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_clocks_event_reasons_active{dgx_spark=\"true\"}",
@@ -5658,7 +5672,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5699,7 +5713,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5716,7 +5730,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 88
+        "y": 95
       },
       "id": 116,
       "options": {
@@ -5747,7 +5761,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "rate(nvidia_smi_clocks_event_reasons_counters_sw_power_cap_seconds{dgx_spark=\"true\"}[$__rate_interval])",
@@ -5758,7 +5772,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "rate(nvidia_smi_clocks_event_reasons_counters_sw_thermal_slowdown_seconds{dgx_spark=\"true\"}[$__rate_interval])",
@@ -5769,7 +5783,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "rate(nvidia_smi_clocks_event_reasons_counters_hw_thermal_slowdown_seconds{dgx_spark=\"true\"}[$__rate_interval])",
@@ -5780,7 +5794,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "rate(nvidia_smi_clocks_event_reasons_counters_hw_power_brake_slowdown_seconds{dgx_spark=\"true\"}[$__rate_interval])",
@@ -5795,7 +5809,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5836,7 +5850,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5853,7 +5867,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 95
+        "y": 102
       },
       "id": 117,
       "options": {
@@ -5884,7 +5898,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_celsius{chip=\"nvme_nvme0\", dgx_spark=\"true\"}",
@@ -5899,7 +5913,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "bf2051n7l9kaoe"
       },
       "fieldConfig": {
         "defaults": {
@@ -5940,7 +5954,7 @@
               "mode": "off"
             }
           },
-          "noValue": "\u2014",
+          "noValue": "—",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -5957,7 +5971,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 95
+        "y": 102
       },
       "id": 118,
       "options": {
@@ -5988,7 +6002,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_utilization_memory_ratio{dgx_spark=\"true\"} * 100",
@@ -5999,7 +6013,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "bf2051n7l9kaoe"
           },
           "editorMode": "code",
           "expr": "nvidia_smi_utilization_encoder_ratio{dgx_spark=\"true\"} * 100",
@@ -6010,188 +6024,6 @@
       ],
       "title": "GPU MEMORY / ENCODER UTILIZATION",
       "type": "timeseries"
-    },
-    {
-      "id": 120,
-      "type": "row",
-      "title": "SoC PERIPHERAL / ZONES / NVMe / WIFI",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 99999
-      },
-      "panels": [
-        {
-          "id": 121,
-          "type": "timeseries",
-          "title": "SoC peripheral / DRAM chips (hwmon)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "bf2051n7l9kaoe"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 0
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "node_hwmon_temp_celsius{chip=~\"0000.*\"}",
-              "legendFormat": "{{chip}}",
-              "range": true,
-              "instant": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 80
-                  },
-                  {
-                    "color": "red",
-                    "value": 95
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 122,
-          "type": "timeseries",
-          "title": "NVMe & WIFI (hwmon)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "bf2051n7l9kaoe"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 0
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "node_hwmon_temp_celsius{chip!~\"0000.*\"}",
-              "legendFormat": "{{chip}}",
-              "range": true,
-              "instant": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 80
-                  },
-                  {
-                    "color": "red",
-                    "value": 95
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 123,
-          "type": "timeseries",
-          "title": "Thermal zones 1-6 (acpitz)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "bf2051n7l9kaoe"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 0
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "node_thermal_zone_temp{zone!=\"0\"}",
-              "legendFormat": "zone {{zone}}",
-              "range": true,
-              "instant": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "celsius",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 80
-                  },
-                  {
-                    "color": "red",
-                    "value": 95
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        }
-      ]
     }
   ],
   "preload": false,
@@ -6211,6 +6043,52 @@
     "nvidia-theme",
     "speculative-decoding"
   ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bf2051n7l9kaoe"
+        },
+        "definition": "query_result(dgx_inference_engine_info or ((label_replace(count({__name__=~\"tensorfold:.*\"}), \"engine\",\"tensorfold\",\"\",\"\") or (label_replace(count({__name__=~\"vllm:.*\"}), \"engine\",\"vllm\",\"\",\"\") unless on() count({__name__=~\"tensorfold:.*\"})) or (label_replace(vector(1),\"engine\",\"none\",\"\",\"\") unless on() (count({__name__=~\"tensorfold:.*\"}) or count({__name__=~\"vllm:.*\"})))) unless on() dgx_inference_engine_info))",
+        "description": "Live engine auto-detected from dgx_inference_engine_info (fallback: vllm:/tensorfold: metric families). The data panels query both families across the selected range, so history is not filtered by this value.",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Current engine",
+        "multi": false,
+        "name": "engine",
+        "options": [],
+        "query": "query_result(dgx_inference_engine_info or ((label_replace(count({__name__=~\"tensorfold:.*\"}), \"engine\",\"tensorfold\",\"\",\"\") or (label_replace(count({__name__=~\"vllm:.*\"}), \"engine\",\"vllm\",\"\",\"\") unless on() count({__name__=~\"tensorfold:.*\"})) or (label_replace(vector(1),\"engine\",\"none\",\"\",\"\") unless on() (count({__name__=~\"tensorfold:.*\"}) or count({__name__=~\"vllm:.*\"})))) unless on() dgx_inference_engine_info))",
+        "refresh": 1,
+        "regex": "/engine=\"([^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bf2051n7l9kaoe"
+        },
+        "definition": "query_result(dgx_inference_engine_info)",
+        "description": "Current model from dgx_inference_engine_info (node-exporter textfile probe). Historical vLLM model names stay on vllm:* series labels.",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Current model",
+        "multi": false,
+        "name": "model",
+        "options": [],
+        "query": "query_result(dgx_inference_engine_info)",
+        "refresh": 1,
+        "regex": "/model=\"([^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
   "time": {
     "from": "now-15m",
     "to": "now"
@@ -6232,5 +6110,5 @@
   "timezone": "browser",
   "title": "DGX Spark Metrics",
   "uid": "dgx-spark-metrics",
-  "version": 3
+  "version": 11
 }
