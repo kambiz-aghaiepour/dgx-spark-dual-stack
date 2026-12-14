@@ -50,7 +50,9 @@ scripts/            deployment + switching + supervision scripts (see below)
 config/model.conf.template
 config/flags/       per-model flags files (vLLM serve args) + per-model .env
 config/              model flags + the MiaAI DSv4.1 recipe settings example
-systemd/            user units (podman/health/warmup, optional exporters)
+systemd/            user units (podman/health/warmup, optional exporters);
+                    nvidia-clock-lock.service is a root system unit that pins GPU clocks at 2300 MHz on boot
+                    (power/thermal cap; measured perf-neutral for memory-bound LLM decode on GB10)
                     + the override.conf that wires start-select
 docs/               fresh-install, architecture notes, benchmarking,
                     troubleshooting, observability
