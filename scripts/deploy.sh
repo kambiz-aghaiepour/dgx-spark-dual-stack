@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./deploy.sh                 # this node (head): scripts + user units, tensorfold stack
-#   ./deploy.sh --all           # also sync the exporter units to the workers
+#   ./deploy.sh --all           # also sync the exporter units + GPU clock cap to the workers
 #   ./deploy.sh --force-config  # write cluster.conf / stack.conf from the templates
 #
 # Runtime state is never clobbered silently: an existing ~/.config/spark-vllm/stack.conf or
@@ -48,6 +48,11 @@ done
 systemctl --user daemon-reload
 systemctl --user enable spark-tensorfold.service spark-tensorfold-watchdog.service
 
+echo "==> GPU clock cap (system unit, this node)"
+sudo -n install -m 0644 "$HERE"/systemd/nvidia-clock-lock.service /etc/systemd/system/ || die "cannot install nvidia-clock-lock.service (needs passwordless sudo)"
+sudo -n systemctl daemon-reload
+sudo -n systemctl enable --now nvidia-clock-lock.service || echo "==> note: clock lock enable failed (no GPU on this host?)"
+
 if [ "$FORCE_CONFIG" = 1 ]; then
   echo "==> writing $CLUSTER_CONF and $STACK_CONF from templates"
   mkdir -p "$CONF_DIR"
@@ -67,6 +72,12 @@ if [ "$ALL" = 1 ]; then
     ssh -o BatchMode=yes -o ConnectTimeout=8 -- "$w" \
       'systemctl --user daemon-reload; systemctl --user enable --now node-exporter.service nvidia-gpu-exporter.service' \
       || echo "==> note: enable exporters on $w failed (rootless unit?)"
+    echo "==> worker $w: GPU clock cap"
+    scp -o BatchMode=yes -o ConnectTimeout=8 "$HERE"/systemd/nvidia-clock-lock.service "$w":/tmp/ || die "cannot copy clock-lock unit to $w"
+    ssh -o BatchMode=yes -o ConnectTimeout=8 -- "$w" \
+      'sudo -n install -m 0644 /tmp/nvidia-clock-lock.service /etc/systemd/system/ && sudo -n systemctl daemon-reload && sudo -n systemctl enable --now nvidia-clock-lock.service' \
+      || echo "==> note: clock lock on $w failed (passwordless sudo there?)"
+    ssh -o BatchMode=yes -o ConnectTimeout=8 -- "$w" 'rm -f /tmp/nvidia-clock-lock.service'
   done
   echo "==> note: the recipe itself provisions the ranks (image push + weights over the link) on first start-tp3.sh"
 fi

@@ -71,6 +71,16 @@ sudo mkdir -p /etc/systemd/system/tensorfold.slice.d
 # (the recipe's docs/PODMAN.md explains the runtime switch; CONTAINER_RT_SUDO=1 needs passwordless sudo -n)
 ```
 
+### GPU clock cap (cluster policy, all three nodes)
+
+`deploy.sh` installs `nvidia-clock-lock.service` (system unit) on every node; it
+pins the GPU graphics clock at **2300 MHz** on boot. Measured A/B on this stack
+(2026-12-14): load power 44–48 W → 33–35 W (−25%), peak temp −7 °C, sustained
+single-stream decode 57.5 → 60.1 tok/s and 8K prefill unchanged — GB10 decode is
+memory-bound, so the ~8% lower core clock is perf-free. All TP ranks must run
+the same clock, hence a per-node unit rather than a per-stack flag. Manual
+equivalent: `sudo nvidia-smi --lock-gpu-clocks=2300`.
+
 ## 3. Archive disk (one 2 TB USB per node, optional but recommended)
 
 The recipe keeps weights in `/srv/mia/glm53-1104` (~176 GiB on each Spark);
@@ -142,3 +152,6 @@ podman ps                                  # glm53-spark on every Spark
 - Exporters: `node-exporter.service`, `nvidia-gpu-exporter.service` as user
   units on all three nodes (`deploy.sh --all` installs and enables them on the
   workers).
+- GPU clock cap: `nvidia-clock-lock.service` (system unit, every node) holds
+  2300 MHz; `systemctl status nvidia-clock-lock` /
+  `nvidia-smi --query-gpu=clocks.current.graphics` to check.

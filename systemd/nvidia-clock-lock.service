@@ -1,0 +1,25 @@
+# Lock the GPU graphics clock to 2300 MHz at boot (every DGX Spark node).
+#
+# Why: LLM decode is memory-bound on GB10 (273 GB/s shared LPDDR5X), so ~8% lower
+# core clock costs ~0% decode/prefill throughput while cutting load power ~25% and
+# peak temperature ~7 C (A/B on the 3-node TP=3 TensorFold glm53-1104 stack,
+# 2026-12-14: 44-48 W -> 33-35 W mean, 70-72 C -> 62-65 C, 57.5 -> 60.1 tok/s
+# sustained single-stream). The lock is volatile per boot; this unit reapplies it
+# so every TP rank runs the same clock and none becomes the slow rank.
+#
+# System (root) unit, one per node:
+#   sudo install -m0644 nvidia-clock-lock.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now nvidia-clock-lock
+
+[Unit]
+Description=Lock GPU graphics clock to 2300 MHz (power/thermal cap, measured perf-neutral for LLM decode)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nvidia-smi --lock-gpu-clocks=2300
+ExecStop=/usr/bin/nvidia-smi --rgc
+
+[Install]
+WantedBy=multi-user.target
