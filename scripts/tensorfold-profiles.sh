@@ -83,6 +83,11 @@ tf_profile_setup() {  # $1 profile -> the installer in this repo
   esac
 }
 
+tf_profile_tp() {  # $1 profile -> tensor-parallel degree (selector TP column, node fan-out);
+                  # this branch's recipes are all two-node TP=2
+  echo 2
+}
+
 tf_profile_note() {  # $1 profile -> one line for logs
   case "${1:-$(tf_profile)}" in
     glm53) echo "GLM-5.3-Flash-EXL3 (TensorFold, Ablit weights, rootful podman)" ;;
