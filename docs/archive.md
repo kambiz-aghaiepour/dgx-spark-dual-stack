@@ -8,9 +8,9 @@ still occupying space — the tool never does that.
 
 Two tools, one state:
 
-- `vllm-model-archive.py` — storage operations (CLI + `--json`), orchestrating
+- `spark-model-archive.py` — storage operations (CLI + `--json`), orchestrating
   the worker over ssh from the head.
-- `vllm-model-select` — the TUI; `x` archive, `u` unarchive, `p` archive path.
+- `spark-model-select` — the TUI; `x` archive, `u` unarchive, `p` archive path.
 
 ## The default follows the engine, not vLLM
 
@@ -92,14 +92,14 @@ Detection only ever prefills the prompt: the header shows
 From the shell — same operations, still one node unless you ask for more:
 
 ```bash
-vllm-model-archive --set-path /archive                 # this node
-vllm-model-archive --set-path /archive --node worker   # the worker, over ssh
-vllm-model-archive --set-path /archive --node all      # both, reporting each
-vllm-model-archive --status                            # a line per node
+spark-model-archive --set-path /archive                 # this node
+spark-model-archive --set-path /archive --node worker   # the worker, over ssh
+spark-model-archive --set-path /archive --node all      # both, reporting each
+spark-model-archive --status                            # a line per node
 ```
 
 On the worker the helper has to exist first — `./scripts/deploy.sh --all` copies
-`vllm-model-archive.py` to `~/.local/bin` there and makes it executable (the head
+`spark-model-archive.py` to `~/.local/bin` there and makes it executable (the head
 runs it over ssh). `--set-path --node worker` fails loudly, naming the node, if
 the directory is missing, not writable, or on the same filesystem as that
 node's cache.
@@ -124,7 +124,7 @@ Archive paths may differ per node; nothing assumes they match.
 
 ## 3. Day to day
 
-In the TUI (`vllm-model-select`) the list has **one size column per node**:
+In the TUI (`spark-model-select`) the list has **one size column per node**:
 
 ```
 MODEL                        ENGINE STATE        HEAD    WORKER  status
@@ -150,11 +150,11 @@ listed because its profile is still valid.
 CLI, same operations:
 
 ```bash
-vllm-model-archive --archive   <id>            # all nodes
-vllm-model-archive --archive   <id> --dry-run  # per-node plan, nothing moved
-vllm-model-archive --unarchive <id>            # all nodes, per-node fit check
-vllm-model-archive --node head  --archive <id> # one node only (debugging)
-vllm-model-select --list
+spark-model-archive --archive   <id>            # all nodes
+spark-model-archive --archive   <id> --dry-run  # per-node plan, nothing moved
+spark-model-archive --unarchive <id>            # all nodes, per-node fit check
+spark-model-archive --node head  --archive <id> # one node only (debugging)
+spark-model-select --list
 ```
 
 Long copies run in the background from the TUI
@@ -228,10 +228,10 @@ the cache root because the blob store is shared.
 ## 5. Checking on it
 
 ```bash
-vllm-model-archive --status     # per node: path, mount, archive free, cache free
-vllm-model-archive --list       # per model: state + a size column per node
+spark-model-archive --status     # per node: path, mount, archive free, cache free
+spark-model-archive --list       # per model: state + a size column per node
 ./scripts/verify-deployment.sh  # helper + archive status
-vllm-model-select --status      # archive[head]: …, archive[worker]: …
+spark-model-select --status      # archive[head]: …, archive[worker]: …
 ```
 
 Both tools have synthetic tests that need no models, no disks and no ssh. The

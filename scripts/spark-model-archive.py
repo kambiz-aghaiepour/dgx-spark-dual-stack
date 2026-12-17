@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vllm-model-archive — move HF checkpoint caches between internal storage and an
+"""spark-model-archive — move HF checkpoint caches between internal storage and an
 archive disk, keeping the model profiles (flags/config) in place.
 
 A checkpoint has to be present on *both* sparks before vLLM can serve it (the
@@ -20,11 +20,11 @@ which is what makes an archived model still listed, lockable and re-selectable.
 
 CLI (add --json for machine-readable output):
 
-    vllm-model-archive --status                     # archive config, per node
-    vllm-model-archive --set-path /archive          # configure *this* node's path
-    vllm-model-archive --list                        # models + per-node state
-    vllm-model-archive --archive <model-id> [--dry-run] [--node all|head|worker]
-    vllm-model-archive --unarchive <model-id> [--dry-run] [--prune-archive]
+    spark-model-archive --status                     # archive config, per node
+    spark-model-archive --set-path /archive          # configure *this* node's path
+    spark-model-archive --list                        # models + per-node state
+    spark-model-archive --archive <model-id> [--dry-run] [--node all|head|worker]
+    spark-model-archive --unarchive <model-id> [--dry-run] [--prune-archive]
 
 Swap safety: the copy phase runs on every node first and deletes nothing; the
 internal copies are removed only after every node's copy verifies.  A failure
@@ -44,7 +44,7 @@ import subprocess
 import sys
 import time
 
-TOOL = "vllm-model-archive 0.2.0"
+TOOL = "spark-model-archive 0.2.0"
 CACHE_ROOT = os.path.expanduser("~/.cache/huggingface/hub")
 CONF_DIR = os.path.expanduser("~/.config/spark-vllm")
 ARCHIVE_CONF = os.path.join(CONF_DIR, "archive.conf")
@@ -93,7 +93,7 @@ def archive_conf():
 
 def save_archive_conf(path, min_free_gb=DEFAULT_MIN_FREE_GB):
     write_kv(ARCHIVE_CONF, {"ARCHIVE_PATH": path, "MIN_FREE_GB": min_free_gb},
-             "# archive disk for model checkpoints (managed by vllm-model-archive)\n"
+             "# archive disk for model checkpoints (managed by spark-model-archive)\n"
              "# ARCHIVE_PATH is mounted by the operator; MIN_FREE_GB is the safety\n"
              "# margin kept free on the internal cache filesystem.\n")
 
@@ -113,46 +113,184 @@ def boot_model():
 
 # ---------------------------------------------------------------------- nodes
 
-NODE_ORDER = os.environ.get("SPARK_VLLM_NODES", "head,worker")
+# Site node map: ~/.config/spark/cluster.conf (config/cluster.conf.template in the
+# repo). One section per TP degree; head first, then the workers. The names are
+# ssh hostnames AND node ids; every role here is site-editable, none are baked in.
+CLUSTER_CONF = os.environ.get(
+    "SPARK_CLUSTER_CONF", os.path.expanduser("~/.config/spark/cluster.conf"))
+
+DEFAULT_CLUSTER = """\
+[tp2]
+head=gx10-01
+workers=gx10-02
+
+[tp3]
+head=gx10-01
+workers=gx10-02 gx10-03
+
+[tp4]
+head=gx10-01
+workers=gx10-02 gx10-03 gx10-04
+"""
+
+
+def cluster_map():
+    """{2: [head, workers...], 3: [...], 4: [...]}, missing file -> built-in map."""
+    sections, cur = {}, None
+    try:
+        with open(CLUSTER_CONF) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("[") and line.endswith("]") and "tp" in line:
+                    digits = "".join(c for c in line if c.isdigit())
+                    cur = int(digits) if digits else None
+                    if cur:
+                        sections.setdefault(cur, [])
+                elif cur and "=" in line and not line.startswith("#"):
+                    k, _, v = line.partition("=")
+                    names = [n for n in v.replace(",", " ").split() if n]
+                    if k.strip() == "head" and names:
+                        sections[cur] = names + [
+                            n for n in sections.get(cur, []) if n not in names]
+                    elif k.strip() == "workers" and names:
+                        sections[cur] = (sections.get(cur) or []) + [
+                            n for n in names
+                            if n not in (sections.get(cur) or [])]
+    except OSError:
+        pass
+    if not sections:
+        for line in DEFAULT_CLUSTER.splitlines():
+            line = line.strip()
+            if line.startswith("[") and "tp" in line:
+                digits = "".join(c for c in line if c.isdigit())
+                cur = int(digits) if digits else None
+                if cur:
+                    sections.setdefault(cur, [])
+            elif cur and "=" in line and not line.startswith("#"):
+                k, _, v = line.partition("=")
+                names = [n for n in v.replace(",", " ").split() if n]
+                if k.strip() == "head" and names:
+                    sections[cur] = names + [
+                        n for n in sections.get(cur, []) if n not in names]
+                elif k.strip() == "workers" and names:
+                    sections[cur] = (sections.get(cur) or []) + [
+                        n for n in names
+                        if n not in (sections.get(cur) or [])]
+    return {tp: ns for tp, ns in sorted(sections.items()) if ns}
+
+
+def tp_nodes(tp):
+    """Ordered node names for one TP degree: head first, then workers."""
+    ns = cluster_map().get(int(tp or 2))
+    if not ns:
+        raise ValueError(f"no cluster.conf section for TP={tp}")
+    return ns
+
+
+def all_cluster_nodes():
+    """Every node the site defines, heads first, deduplicated."""
+    seen, out = set(), []
+    for ns in cluster_map().values():
+        for n in ns:
+            if n not in seen:
+                seen.add(n)
+                out.append(n)
+    return out
+
+
+def head_names():
+    return {ns[0] for ns in cluster_map().values()}
+
+
+# Engine/TP registry per model: ~/.config/spark-vllm/pairs.conf, INI
+#   [org/name]
+#   engine=miaai
+#   tp=2
+PAIRS_CONF = os.path.join(CONF_DIR, "pairs.conf")
+
+
+def read_pairs():
+    pairs, cur = {}, None
+    try:
+        with open(PAIRS_CONF) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    cur = line[1:-1].strip()
+                elif cur and "=" in line:
+                    k, _, v = line.partition("=")
+                    pairs.setdefault(cur, {})[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return pairs
+
+
+def pair_tp(mid):
+    """TP degree of the model/engine pair: registry, else 2 (the legacy pair)."""
+    try:
+        return int(read_pairs().get(mid, {}).get("tp") or 2)
+    except (TypeError, ValueError):
+        return 2
+
+
+def node_names(scope="all"):
+    """Legacy scope helper: all = every site node; else one validated name."""
+    if scope in ("", "all", None):
+        return all_cluster_nodes()
+    known = all_cluster_nodes() + ["head", "worker"]
+    if scope not in known:
+        raise ValueError(f"unknown node {scope!r} (known: {', '.join(known)})")
+    return [scope]
+
+
+def model_nodes(mid, scope="all"):
+    """Nodes one model operation touches: the pair's TP set, or explicit node."""
+    if scope in ("", "all", None):
+        return tp_nodes(pair_tp(mid))
+    return node_names(scope)
 
 
 def configured_node_name():
     """Which node this is: the env for one command, else node.conf from deploy.
 
-    Without this a helper run on the worker (ssh gx10-02 vllm-model-archive ...)
-    calls itself "head", tries to reach the worker over ssh, and reports the
-    node as unusable - the numbers look like a broken worker, not a wrong name.
+    Values are site node names (ssh hostnames). The legacy roles head/worker
+    resolve against the built-in TP=2 map, so a pre-migration node.conf keeps
+    working; migrate-spark-names-once.sh rewrites it to the hostname.
     """
     env = os.environ.get("SPARK_VLLM_NODE", "").strip()
-    if env in ("head", "worker"):
+    if env:
         return env
     try:
         with open(os.path.expanduser("~/.config/spark-vllm/node.conf")) as f:
             for line in f:
                 k, _, v = line.strip().partition("=")
-                if k.strip() == "NODE" and v.strip() in ("head", "worker"):
+                if k.strip() == "NODE" and v.strip():
                     return v.strip()
     except OSError:
         pass
     return "head"
 
 
-LOCAL_NODE = configured_node_name()
+_LEGACY_SELF = {}
+
+
+def _legacy_self():
+    if not _LEGACY_SELF:
+        tp2 = cluster_map().get(2) or ["head", "worker"]
+        _LEGACY_SELF.update(head=tp2[0], worker=tp2[-1])
+    return _LEGACY_SELF
+
+
+LOCAL_NODE = ""
+
 WORKER_HOST = os.environ.get("WORKER", "gx10-02")
 HEAD_HOST = os.environ.get("SPARK_VLLM_HEAD_HOST", "gx10-01")
-HELPER = os.environ.get("SPARK_VLLM_ARCHIVE_HELPER", "~/.local/bin/vllm-model-archive.py")
+HELPER = os.environ.get("SPARK_VLLM_ARCHIVE_HELPER", "~/.local/bin/spark-model-archive.py")
 REMOTE_CMD = os.environ.get(
     "SPARK_VLLM_REMOTE_CMD",
     "ssh -o BatchMode=yes -o ConnectTimeout=10 {host} {helper} {args}")
-
-
-def node_names(scope="all"):
-    ns = [n.strip() for n in NODE_ORDER.split(",") if n.strip()]
-    if scope in ("", "all", None):
-        return ns
-    if scope not in ns:
-        raise ValueError(f"unknown node {scope!r} (known: {', '.join(ns)})")
-    return [scope]
 
 
 def set_local_node(name):
@@ -161,10 +299,21 @@ def set_local_node(name):
     LOCAL_NODE = name
 
 
+def _self_name():
+    raw = LOCAL_NODE or configured_node_name()
+    legacy = _legacy_self()
+    return legacy.get(raw, raw)
+
+
 def node_host(node):
-    if node == LOCAL_NODE:
+    if node == _self_name():
         return ""
-    return HEAD_HOST if node == "head" else WORKER_HOST
+    # legacy role envs keep the fake-node tests working
+    if node == "head":
+        return HEAD_HOST
+    if node == "worker":
+        return WORKER_HOST
+    return node
 
 
 def _json_from(text):
@@ -186,7 +335,7 @@ def _json_from(text):
 
 def call_node(node, args, timeout=7200):
     """Run this same CLI on <node> and return (code, result-dict)."""
-    if node == LOCAL_NODE:
+    if node == _self_name():
         code, res = dispatch(list(args))
         res = dict(res)
         res.setdefault("node", node)
@@ -221,8 +370,9 @@ def call_node(node, args, timeout=7200):
 # ------------------------------------------------------------------ semantics
 
 def engine_for(mid):
-    """Same dispatch rule as spark-vllm-podman-start-select."""
-    return "miaai" if "Qwen3.8-Flash-Next-NVFP4" in mid else "b12x"
+    """Registry first, else the podman-start-select dispatch rule."""
+    eng = read_pairs().get(mid, {}).get("engine")
+    return eng or ("miaai" if "Qwen3.8-Flash-Next-NVFP4" in mid else "b12x")
 
 
 def safe_name(mid):
@@ -400,7 +550,8 @@ def models_local(path=None):
                 continue
             org, mod = d[len("models--"):].split("--", 1)
             mid = f"{org}/{mod}"
-            out[mid] = {"id": mid, "engine": engine_for(mid), "cached": True,
+            out[mid] = {"id": mid, "engine": engine_for(mid), "tp": pair_tp(mid),
+                        "cached": True,
                         "archived": mid in arch, "profiles": profile_files(mid),
                         # payload(), not du: Xet-backed weights sit outside the
                         # repo dir, so a plain du understates the model by ~10x
@@ -430,6 +581,7 @@ def merge_nodes(per_node):
             continue
         for m in res.get("models", []):
             row = rows.setdefault(m["id"], {"id": m["id"], "engine": m["engine"],
+                                        "tp": pair_tp(m["id"]),
                                             "nodes": {}, "profiles": m.get("profiles", [])})
             if isinstance(m.get("nodes"), dict):
                 # a node that already answered with its own merged rows
@@ -443,6 +595,7 @@ def merge_nodes(per_node):
             row["profiles"] = row["profiles"] or m.get("profiles", [])
     boot, live = boot_model(), served_model()
     for row in rows.values():
+        row.setdefault("tp", pair_tp(row["id"]))
         states = [n.get("state") for n in row["nodes"].values()]
         cached = [n["cached"] for n in row["nodes"].values()]
         row["cached"] = bool(cached) and all(cached)
@@ -938,9 +1091,9 @@ def _first_error(per_node):
 
 
 def op_archive(mid, dry_run=False, scope="all", timeout=7200):
-    """Archive <mid> on every node: plan, copy+verify everywhere, then delete."""
+    """Archive <mid> on its pair's nodes: plan, copy+verify everywhere, delete."""
     try:
-        nodes = node_names(scope)
+        nodes = model_nodes(mid, scope)
     except ValueError as e:
         return 2, {"ok": False, "error": str(e)}
     plans = {}
@@ -996,9 +1149,9 @@ def op_archive(mid, dry_run=False, scope="all", timeout=7200):
 
 
 def op_unarchive(mid, dry_run=False, prune=False, scope="all", timeout=7200):
-    """Restore <mid> on every node after checking each node's free space."""
+    """Restore <mid> on its pair's nodes after checking each node's free space."""
     try:
-        nodes = node_names(scope)
+        nodes = model_nodes(mid, scope)
     except ValueError as e:
         return 2, {"ok": False, "error": str(e)}
     plans = {}
@@ -1046,7 +1199,7 @@ def op_unarchive(mid, dry_run=False, prune=False, scope="all", timeout=7200):
 
 def _node_status_local():
     conf = archive_conf()
-    out = {"ok": True, "node": LOCAL_NODE, "configured": bool(conf["path"]),
+    out = {"ok": True, "node": _self_name(), "configured": bool(conf["path"]),
            "archive_path": conf["path"], "min_free_gb": conf["min_free_gb"],
            "suggested_path": detected_archive_path(),
            "cache_root": CACHE_ROOT,
@@ -1066,15 +1219,16 @@ def op_status(scope="all"):
         nodes = node_names(scope)
     except ValueError as e:
         return 2, {"ok": False, "error": str(e)}
+    self_name = _self_name()
     per = {}
     for n in nodes:
-        if n == LOCAL_NODE:
+        if n == self_name:
             per[n] = _node_status_local()
         else:
             _c, res = call_node(n, ["--status", "--local"], timeout=120)
             per[n] = res
-    local = per.get(LOCAL_NODE) or next(iter(per.values()))
-    out = {"ok": True, "nodes": per, "node_order": nodes, "local_node": LOCAL_NODE,
+    local = per.get(self_name) or next(iter(per.values()))
+    out = {"ok": True, "nodes": per, "node_order": nodes, "local_node": self_name,
            "suggested_path": local.get("suggested_path", ""),
            "archive_path": local.get("archive_path", ""),
            "configured": bool(local.get("configured")),
@@ -1094,9 +1248,10 @@ def op_list(scope="all"):
         nodes = node_names(scope)
     except ValueError as e:
         return 2, {"ok": False, "error": str(e)}
+    self_name = _self_name()
     per = {}
     for n in nodes:
-        if n == LOCAL_NODE:
+        if n == self_name:
             rows = models_local()
             for r in rows:
                 if r["archived"]:
@@ -1271,7 +1426,7 @@ def print_human(code, res):
 # ---------------------------------------------------------------------- plumbing
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="vllm-model-archive",
+    p = argparse.ArgumentParser(prog="spark-model-archive",
                                 description="archive/restore HF model caches across the DGX sparks")
     p.add_argument("--status", action="store_true", help="show archive config, per node")
     p.add_argument("--list", action="store_true", help="list models with per-node state")
@@ -1280,7 +1435,7 @@ def build_parser():
     p.add_argument("--unarchive", metavar="MODEL_ID", help="restore a model on every node")
     p.add_argument("--prune-archive", action="store_true",
                    help="with --unarchive: delete the archive copy after a verified restore")
-    p.add_argument("--node", default=None, choices=["all", "head", "worker"],
+    p.add_argument("--node", default=None, metavar="NAME|all",
                    help="limit the operation to one node (default: all for "
                         "list/status/archive/unarchive, this node for --set-path)")
     p.add_argument("--local", action="store_true",
@@ -1302,10 +1457,10 @@ def dispatch(argv):
         scope = LOCAL_NODE
     elif a.node:
         scope = a.node
-    elif LOCAL_NODE != "head" and (a.status or a.list):
+    elif _self_name() not in head_names() and (a.status or a.list):
         # on the worker, plain --status/--list mean "this node": the head is the
         # orchestrator, and a worker has no ssh route to itself
-        scope = LOCAL_NODE
+        scope = _self_name()
     else:
         scope = "all"
     try:

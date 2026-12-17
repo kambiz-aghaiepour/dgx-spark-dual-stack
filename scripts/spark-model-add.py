@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""vllm-model-add - Phase 3: add a model from Hugging Face to the DGX cluster.
+"""spark-model-add - Phase 3: add a model from Hugging Face to the DGX cluster.
 
 Validates (exists / gated / size / fit vs 121.6 GiB per node / arch support),
 creates a per-family flags template in ~/.config/spark-vllm/flags/, downloads
 to the head and rsync-copies to the worker via the repo's hf-download.sh.
 
-Usage: vllm-model-add <hf-repo-or-url> [--alias NAME] [--force]
+Usage: spark-model-add <hf-repo-or-url> [--alias NAME] [--force]
 """
 import json
 import os
@@ -137,7 +137,7 @@ def main():
     if r.returncode != 0:
         sys.exit(3)
     print(f"\nready. flags: {flags}\n"
-          f"switch with: vllm-model-set {rid} {alias or rid} --apply")
+          f"switch with: spark-model-set {rid} {alias or rid} --apply")
 
 
 if __name__ == "__main__":

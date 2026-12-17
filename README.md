@@ -13,7 +13,7 @@ switch surface, plus the watchdog/supervision that keeps it serving.
 | **MiaAI-native** | nvidia/Qwen3.8-Flash-Next-NVFP4 | `MiaAI-Lab/Qwen3.8-Flash-Next-Dual-DGX-Sparks` stock-vLLM image + overlay patches | **45.5 mean / 68.3 peak** |
 
 `spark-stack-switch` chooses the engine (`tensorfold` or `vllm`); inside vLLM,
-`vllm-model-set <id> --apply` chooses the checkpoint. Watchdog, health gate, selector,
+`spark-model-set <id> --apply` chooses the checkpoint. Watchdog, health gate, selector,
 page-cache eviction and `--status` are stack-agnostic and unchanged.
 
 > This repo documents what was done on this cluster and ships the (scrubbed)
@@ -66,10 +66,10 @@ tools/              extra tooling (benchmark harness, sweep)
 |---|---|
 | `spark-vllm-podman-start-select` | systemd ExecStart. Reads `model.conf`, dispatches per model: flash-next → `miaai_launch.sh`; anything else → b12x `launch-cluster.sh` (unchanged path). Also forwards per-model `<flags>.env` vars into the container (`-e`). |
 | `miaai_launch.sh` | Native flash-next stack: renders the MiaAI runbook `.env` from `model.conf` + per-model env + fabric constants, runs `start.sh --launch`, keeps the unit alive after readiness. |
-| `vllm-model-set` | `vllm-model-set <hf-id> [alias] [--apply]` — the one switch surface. Writes `model.conf`, pauses watchdog, stops unit, **removes both container names (`vllm_node`, `vllm-fn`) on both nodes**, evicts the checkpoint page cache (OOM race), starts, waits for the readiness gate + smoke, restores watchdog. |
-| `vllm-model-select.py` / `vllm-model-add.py` | model list / add + lock / delete / `--status` (orchestration state + live engine probe). The selector TUI also does archive/unarchive (`x` / `u`) and archive-path setup (`p`), with a size column per node. |
-| `vllm-model-archive.py` | checkpoint archive engine behind those keys: `--set-path`, `--status`, `--list`, `--archive`, `--unarchive` (+`--dry-run`, `--json`, `--node`). Runs on **all nodes** (worker over ssh): plan, copy+verify everywhere, then delete everywhere; reports bytes copied and freed per node. |
-| `vllm-model-select` | Launcher for the selector above: execs `vllm-model-select.py` with the `urwid` venv interpreter (`~/.local/share/vllm-tui/venv`). Must stay a **wrapper** — a symlink to the `.py` resolves to system python and dies on `import urwid`. |
+| `spark-model-set` | `spark-model-set <hf-id> [alias] [--apply]` — the one switch surface. Writes `model.conf`, pauses watchdog, stops unit, **removes both container names (`vllm_node`, `vllm-fn`) on both nodes**, evicts the checkpoint page cache (OOM race), starts, waits for the readiness gate + smoke, restores watchdog. |
+| `spark-model-select.py` / `spark-model-add.py` | model list / add + lock / delete / `--status` (orchestration state + live engine probe). The selector TUI also does archive/unarchive (`x` / `u`) and archive-path setup (`p`), with a size column per node. |
+| `spark-model-archive.py` | checkpoint archive engine behind those keys: `--set-path`, `--status`, `--list`, `--archive`, `--unarchive` (+`--dry-run`, `--json`, `--node`). Runs on **all nodes** (worker over ssh): plan, copy+verify everywhere, then delete everywhere; reports bytes copied and freed per node. |
+| `spark-model-select` | Launcher for the selector above: execs `spark-model-select.py` with the `urwid` venv interpreter (`~/.local/share/vllm-tui/venv`). Must stay a **wrapper** — a symlink to the `.py` resolves to system python and dies on `import urwid`. |
 | `setup-tui-venv.sh` | Creates that venv (`urwid==4.2.5`). Called by `deploy.sh`; falls back to `uv` on images without `ensurepip`. |
 | `switch.sh` | `switch.sh {status\|list\|to <model-id> [--apply]}` — one obvious command for the daily switch, thin wrapper over the two above. |
 | `verify-deployment.sh` | Read-only parity check: repo copy vs installed copy for every artifact, plus wrapper/`urwid`/mods/units/`--status` probes. Exit 0 = in sync. |
@@ -87,11 +87,11 @@ to `~/`).
 
 ```bash
 # one switch — DeepSeek:
-vllm-model-set deepseek-ai/DeepSeek-V4-Flash-Vision-Exp --apply
+spark-model-set deepseek-ai/DeepSeek-V4-Flash-Vision-Exp --apply
 # one switch — Qwen3.8-Flash-Next native stack:
-vllm-model-set nvidia/Qwen3.8-Flash-Next-NVFP4 --apply
+spark-model-set nvidia/Qwen3.8-Flash-Next-NVFP4 --apply
 # status:
-vllm-model-select --status
+spark-model-select --status
 # parity check (repo vs installed artifacts; read-only):
 ./scripts/verify-deployment.sh
 ```
@@ -111,8 +111,8 @@ Space is freed as soon as each node's copy is verified, and reported per node
 (the head's blobs are partly shared, the worker's copies are not).
 
 ```bash
-vllm-model-archive --set-path /archive    # on each node (--node worker|all, or p in the TUI)
-vllm-model-select                          # x: archive, u: unarchive, p: path
+spark-model-archive --set-path /archive    # on each node (--node worker|all, or p in the TUI)
+spark-model-select                          # x: archive, u: unarchive, p: path
 ```
 
 `p` in the TUI prefills the prompt with `/archive` when that mount is detected,
@@ -194,7 +194,7 @@ if either is missing:
   `--skip-mods` installs scripts only.
 - **`urwid` for the selector** — `deploy.sh` builds
   `~/.local/share/vllm-tui/venv` via `scripts/setup-tui-venv.sh` and installs
-  `vllm-model-select` as a wrapper around `vllm-model-select.py`.
+  `spark-model-select` as a wrapper around `spark-model-select.py`.
 
 ### Runtime parity (repo ↔ live head)
 
@@ -259,7 +259,7 @@ note.
 | `drowzeys/keys-Qwen3.8-Flash-Next-NVFP4-dual-ablit-house-qsa-L3-47` | https://huggingface.co/drowzeys/keys-Qwen3.8-Flash-Next-NVFP4-dual-ablit-house-qsa-L3-47 | Uncensored (abliterated) Qwen; base = `nvidia/Qwen3.8-Flash-Next-NVFP4` | **gated auto** — accept terms, then token | 123.6 GB | native (MiaAI, `ABLIT=1`) |
 
 How each uncensored variant is selected:
-- DeepSeek: `vllm-model-set orcarouter/DeepSeek-V4-Flash-Vision-Uncensored --apply`
+- DeepSeek: `spark-model-set orcarouter/DeepSeek-V4-Flash-Vision-Uncensored --apply`
   (same b12x engine, `flags/deepseek-v4.conf`).
 - Qwen: the MiaAI runbook's `ABLIT=1` flow — per-model env
   `flags/drowzeys-…-house-qsa-.env` carries `ABLIT=1`; the runbook downloads
@@ -297,10 +297,10 @@ see troubleshooting §8).
 ## Machine-state files (not versioned)
 
 `locked.conf` (model registry), the live `~/.config/spark-vllm/model.conf`,
-`model.conf.bak` (backup written by `vllm-model-set`) and
+`model.conf.bak` (backup written by `spark-model-set`) and
 `~/.config/spark-vllm-watchdog.conf` are per-cluster state — **intentionally
 not in this repo**. The templates and defaults live under `config/`; scripts
-(notably `vllm-model-set`) manage the live files. `deploy.sh` therefore never
+(notably `spark-model-set`) manage the live files. `deploy.sh` therefore never
 overwrites an existing `model.conf` (use `--force-config` to reset it).
 
 Also not tracked: `~/spark-vllm-docker` (separate fork), `~/mia-dsv41` (the MiaAI

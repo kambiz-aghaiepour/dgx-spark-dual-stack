@@ -173,7 +173,7 @@ token file). Adding a third recipe means adding one `case` arm there and one in
 `stack.conf` also records `VLLM_MODEL`, the parked vLLM choice. It is only the default
 while `STACK=vllm`. Under TensorFold it can be archived; `spark-stack-switch vllm` checks
 both nodes and refuses to stop TensorFold until that checkpoint is restored to internal
-NVMe. Use `vllm-model-archive.py --unarchive <id>` (or `u` in the selector).
+NVMe. Use `spark-model-archive.py --unarchive <id>` (or `u` in the selector).
 
 ## Tuning
 
@@ -187,5 +187,5 @@ folder with the Engram shards, or the rank fingerprint refuses to load). Re-run
 
 - The recipe writes no state into this repo. `spark-stack-switch`, the selector row
   (`tensorfold:mia-dsv41`) and the watchdog are the integration surface.
-- The vLLM models and their archive are unchanged: `vllm-model-select` still lists, switches
+- The vLLM models and their archive are unchanged: `spark-model-select` still lists, switches
   and archives them, and `stack.conf= vllm` returns the pair to that stack.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic cluster tests for scripts/vllm-model-archive.py.
+"""Synthetic cluster tests for scripts/spark-model-archive.py.
 
 No real models, no archive disks, no ssh: two throwaway HOMEs stand in for the
 two sparks and tests/fake-node.sh is wired in through SPARK_VLLM_REMOTE_CMD, so
@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HELPER = os.path.join(REPO, "scripts", "vllm-model-archive.py")
+HELPER = os.path.join(REPO, "scripts", "spark-model-archive.py")
 SHIM = os.path.join(REPO, "tests", "fake-node.sh")
 BASE = tempfile.mkdtemp(prefix="vllm-archtest-")
 HEAD_HOME = os.path.join(BASE, "head")
@@ -25,6 +25,8 @@ WORK_HOME = os.path.join(BASE, "worker")
 SHM = os.environ.get("ARCHIVE_TEST_PATH") or "/dev/shm/vllm-archtest"
 HEAD_ARCH = os.path.join(SHM, "head-archive")
 WORK_ARCH = os.path.join(SHM, "worker-archive")
+
+CLUSTER_CONF = os.path.join(BASE, "cluster.conf")
 
 fails = []
 
@@ -37,6 +39,8 @@ def check(name, cond, detail=""):
 
 def env_for(home, cluster=True, extra=None):
     env = dict(os.environ, HOME=home, SPARK_VLLM_ENGINE_URL="http://127.0.0.1:9")
+    env.setdefault("SPARK_CLUSTER_CONF", CLUSTER_CONF)
+    env.setdefault("SPARK_VLLM_HEAD_HOST", "head")
     if cluster:
         env.setdefault("SPARK_VLLM_REMOTE_CMD", SHIM + " {host} {helper} {args}")
         env.setdefault("SPARK_VLLM_ARCHIVE_HELPER", HELPER)
@@ -110,6 +114,9 @@ def main():
     for d in (HEAD_ARCH, WORK_ARCH):
         os.makedirs(d, exist_ok=True)
     os.chmod(SHIM, 0o755)
+    os.makedirs(BASE, exist_ok=True)
+    with open(CLUSTER_CONF, "w") as f:
+        f.write("[tp2]\nhead=head\nworkers=worker\n")
 
     # deliberately different content per node: head has small copies, the
     # worker full ones — exactly the asymmetry the real pair shows

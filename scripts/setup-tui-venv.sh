@@ -1,5 +1,5 @@
 #!/bin/bash
-# setup-tui-venv.sh — create the interpreter venv used by vllm-model-select.
+# setup-tui-venv.sh — create the interpreter venv used by spark-model-select.
 #
 # The selector TUI imports urwid, which DGX OS system python does not ship.
 # The venv is local tooling under ~/.local/share (not tracked by this repo);
@@ -9,7 +9,7 @@
 #   -f, --force   recreate the venv even if urwid is already importable
 set -euo pipefail
 
-VENV="${HOME}/.local/share/vllm-tui/venv"
+VENV="${HOME}/.local/share/spark-tui/venv"
 URWID_VERSION="${URWID_VERSION:-4.2.5}"
 FORCE=0
 

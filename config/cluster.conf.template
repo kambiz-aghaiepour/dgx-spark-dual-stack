@@ -1,0 +1,15 @@
+# spark cluster map: which ssh-reachable node serves each TP degree.
+# Head first, then workers. Names are ssh hostnames and node ids; edit freely.
+# Consumed by spark-model-archive/--select/--set (env: SPARK_CLUSTER_CONF).
+
+[tp2]
+head=gx10-01
+workers=gx10-02
+
+[tp3]
+head=gx10-01
+workers=gx10-02 gx10-03
+
+[tp4]
+head=gx10-01
+workers=gx10-02 gx10-03 gx10-04

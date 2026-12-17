@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless behaviour tests for the archive keys in vllm-model-select.py.
+"""Headless behaviour tests for the archive keys in spark-model-select.py.
 
 Run with the selector venv (urwid is required):
   ~/.local/share/vllm-tui/venv/bin/python tests/test-tui-archive.py
@@ -15,12 +15,15 @@ import tempfile
 import types
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HELPER = os.path.join(REPO, "scripts", "vllm-model-archive.py")
-TUI = os.path.join(REPO, "scripts", "vllm-model-select.py")
+HELPER = os.path.join(REPO, "scripts", "spark-model-archive.py")
+TUI = os.path.join(REPO, "scripts", "spark-model-select.py")
 HOME = tempfile.mkdtemp(prefix="vllm-tuitest-home-")
 SHM = os.environ.get("ARCHIVE_TEST_PATH") or "/dev/shm/vllm-tuitest"
 ARCH = os.path.join(SHM, "archive")
 HUB = os.path.join(HOME, ".cache/huggingface/hub")
+CLUSTER_CONF = os.path.join(HOME, ".config/spark/cluster.conf")
+os.environ["SPARK_CLUSTER_CONF"] = CLUSTER_CONF
+os.environ["SPARK_VLLM_HEAD_HOST"] = "head"
 fails = []
 
 
@@ -46,8 +49,11 @@ def fixture():
     shutil.rmtree(SHM, ignore_errors=True)
     os.makedirs(os.path.join(HOME, ".local/bin"))
     os.makedirs(os.path.join(HOME, ".config/spark-vllm/flags"))
+    os.makedirs(os.path.dirname(CLUSTER_CONF), exist_ok=True)
+    with open(CLUSTER_CONF, "w") as f:
+        f.write("[tp2]\nhead=head\nworkers=\n")
     os.makedirs(ARCH)
-    shutil.copy2(HELPER, os.path.join(HOME, ".local/bin/vllm-model-archive.py"))
+    shutil.copy2(HELPER, os.path.join(HOME, ".local/bin/spark-model-archive.py"))
     # cached model "org/keep" (current) and "org/moving"
     for name, size in (("keep", 2_000_000), ("moving", 5_000_000)):
         d = os.path.join(HUB, "models--org--" + name)
@@ -63,15 +69,16 @@ def fixture():
     os.symlink("../../blobs/b1", os.path.join(d, "snapshots/r1/weights.bin"))
     write(os.path.join(d, "refs/main"), "r1\n")
     write(os.path.join(HOME, ".config/spark-vllm/flags", "org-gone.conf"), "-tp 2\n")
-    stub = os.path.join(HOME, ".local/bin/vllm-model-set")
+    stub = os.path.join(HOME, ".local/bin/spark-model-set")
     write(stub, "#!/bin/sh\nexit 0\n")
     os.chmod(stub, 0o755)
     write(os.path.join(HOME, ".config/spark-vllm/model.conf"),
           "MODEL_ID=org/keep\nSERVED_MODEL_NAME=org/keep\n")
-    # single-node mode: the TUI test drives one node; the cluster wiring is
+    # single-node ops: the TUI test drives one node; the cluster wiring is
     # covered by tests/test-archive.py
-    env = dict(os.environ, HOME=HOME, SPARK_VLLM_NODES="head")
-    for args in (["--set-path", ARCH], ["--archive", "org/gone"]):
+    env = dict(os.environ, HOME=HOME)
+    for args in (["--set-path", ARCH, "--node", "head"],
+                 ["--archive", "org/gone", "--node", "head"]):
         r = subprocess.run([sys.executable, HELPER, *args], capture_output=True, text=True, env=env)
         if r.returncode != 0:
             raise SystemExit(f"fixture setup {args} failed: {r.stdout} {r.stderr}")
@@ -79,12 +86,11 @@ def fixture():
 
 def load_tui():
     os.environ["HOME"] = HOME
-    os.environ["SPARK_VLLM_NODES"] = "head"
     os.environ["SPARK_VLLM_ENGINE_URL"] = "http://127.0.0.1:9"
     spec = importlib.util.spec_from_file_location("vllm_model_select", TUI)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.ARCHIVER = os.path.join(HOME, ".local/bin/vllm-model-archive.py")
+    mod.ARCHIVER = os.path.join(HOME, ".local/bin/spark-model-archive.py")
     return mod
 
 
@@ -217,7 +223,9 @@ def main():
     os.environ.pop("SPARK_VLLM_DEFAULT_ARCHIVE", None)
 
     # --- saving the path on a two-node view asks about the worker
-    os.environ["SPARK_VLLM_NODES"] = "head,worker"
+    keep_cluster = open(CLUSTER_CONF).read()
+    with open(CLUSTER_CONF, "w") as f:
+        f.write("[tp2]\nhead=head\nworkers=worker\n")
     os.environ["SPARK_VLLM_REMOTE_CMD"] = "/bin/false {host} {helper} {args}"
     s6 = mod.Selector()
     s6.frame = s.frame
@@ -231,8 +239,9 @@ def main():
     s6.keypress("n")
     check("declining leaves the worker alone",
           "this node only" in s6.msg and not s6.confirming_worker_path, s6.msg)
-    os.environ.pop("SPARK_VLLM_NODES", None)
     os.environ.pop("SPARK_VLLM_REMOTE_CMD", None)
+    with open(CLUSTER_CONF, "w") as f:
+        f.write(keep_cluster)
 
     # --- the TensorFold stack row: pick, apply, and the refusals
     s.refresh()

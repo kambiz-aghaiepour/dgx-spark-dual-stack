@@ -4,7 +4,7 @@
 # Compares every deployed artifact (repo copy vs installed copy), then probes the
 # parts that are not plain files: the venv-backed selector launcher, urwid in
 # that venv, the launcher mods in the docker fork, the systemd user units, and a
-# live `vllm-model-select --status` run.
+# live `spark-model-select --status` run.
 #
 # Read-only: installs nothing, restarts nothing. Safe to run on a serving head.
 #
@@ -44,10 +44,10 @@ echo "== head: $(hostname) as $(id -un)"
 
 echo
 echo "-- deployed scripts"
-for s in vllm-model-select.py vllm-model-set spark-vllm-watchdog \
+for s in spark-model-select.py spark-model-set spark-vllm-watchdog \
          spark-vllm-podman-start-select spark-vllm-podman-start \
          spark-vllm-podman-stop spark-vllm-podman-health \
-         spark-vllm-evict-cache.py vllm-model-add.py miaai_launch.sh \
+         spark-vllm-evict-cache.py spark-model-add.py miaai_launch.sh \
          spark-stack-switch spark-tensorfold-start spark-tensorfold-stop \
          spark-tensorfold-health spark-tensorfold-watchdog; do
   check_file "$HERE/scripts/$s" "$BIN/$s"
@@ -73,15 +73,15 @@ echo
 echo "-- selector launcher + venv"
 # Content differs by design (the repo copy uses $HOME), so check the properties
 # that matter instead of a byte comparison.
-if [ -L "$BIN/vllm-model-select" ]; then
-  bad "$BIN/vllm-model-select is a symlink (must be the venv wrapper; points at $(readlink "$BIN/vllm-model-select"))"
-elif [ ! -x "$BIN/vllm-model-select" ]; then
-  bad "$BIN/vllm-model-select missing or not executable"
-elif grep -q 'vllm-tui/venv/bin/python' "$BIN/vllm-model-select" \
-     && grep -q 'vllm-model-select\.py' "$BIN/vllm-model-select"; then
-  ok "$BIN/vllm-model-select (venv wrapper)"
+if [ -L "$BIN/spark-model-select" ]; then
+  bad "$BIN/spark-model-select is a symlink (must be the venv wrapper; points at $(readlink "$BIN/spark-model-select"))"
+elif [ ! -x "$BIN/spark-model-select" ]; then
+  bad "$BIN/spark-model-select missing or not executable"
+elif grep -q 'vllm-tui/venv/bin/python' "$BIN/spark-model-select" \
+     && grep -q 'spark-model-select\.py' "$BIN/spark-model-select"; then
+  ok "$BIN/spark-model-select (venv wrapper)"
 else
-  bad "$BIN/vllm-model-select is not the venv wrapper"
+  bad "$BIN/spark-model-select is not the venv wrapper"
 fi
 
 if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c 'import urwid' >/dev/null 2>&1; then
@@ -221,10 +221,10 @@ else
   note "node.conf missing or not NODE=head (deploy.sh writes it; the archive helper needs it to know which node it is)"
 fi
 
-if [ -e "$BIN/vllm-model-archive.py" ]; then
-  check_file "$HERE/scripts/vllm-model-archive.py" "$BIN/vllm-model-archive.py"
-  check_file "$HERE/scripts/vllm-model-archive" "$BIN/vllm-model-archive"
-  if arc_json="$(python3 "$BIN/vllm-model-archive.py" --status --json 2>&1)"; then
+if [ -e "$BIN/spark-model-archive.py" ]; then
+  check_file "$HERE/scripts/spark-model-archive.py" "$BIN/spark-model-archive.py"
+  check_file "$HERE/scripts/spark-model-archive" "$BIN/spark-model-archive"
+  if arc_json="$(python3 "$BIN/spark-model-archive.py" --status --json 2>&1)"; then
 
     arc_lines="$(printf '%s' "$arc_json" | python3 -c '
 import json, sys
@@ -259,18 +259,18 @@ for n, i in (d.get("nodes") or {}).items():
     ok "archive status:"
     printf '%s\n' "${arc_lines:-  ?}" | while IFS= read -r l; do printf '    %s\n' "$l"; done
   else
-    bad "vllm-model-archive --status failed"
+    bad "spark-model-archive --status failed"
   fi
 else
-  note "$BIN/vllm-model-archive.py not installed (deploy.sh installs it; archive/unarchive disabled)"
+  note "$BIN/spark-model-archive.py not installed (deploy.sh installs it; archive/unarchive disabled)"
 fi
 
 echo
 echo "-- live status probe"
-if status_out="$("$BIN/vllm-model-select" --status 2>&1)"; then
-  ok "vllm-model-select --status"
+if status_out="$("$BIN/spark-model-select" --status 2>&1)"; then
+  ok "spark-model-select --status"
 else
-  bad "vllm-model-select --status failed:"
+  bad "spark-model-select --status failed:"
   printf '%s\n' "$status_out" | sed 's/^/     /'
 fi
 

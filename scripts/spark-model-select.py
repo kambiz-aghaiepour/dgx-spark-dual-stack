@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""vllm-model-select - Phase 2 TUI (urwid) for the DGX cluster.
+"""spark-model-select - Phase 2 TUI (urwid) for the DGX cluster.
 
 Lists models known to the cluster (cached, archived, or both), picks the boot
 default and a served-model-name alias, writes model.conf, or applies via
-vllm-model-set.  Archived models stay listed but greyed out: they cannot be
+spark-model-set.  Archived models stay listed but greyed out: they cannot be
 selected until they are unarchived.
 
 Non-interactive:
-  vllm-model-select --list
-  vllm-model-select --status
-  vllm-model-select --archive <model-id> | --unarchive <model-id>
-  vllm-model-select --set-archive-path /archive
+  spark-model-select --list
+  spark-model-select --status
+  spark-model-select --archive <model-id> | --unarchive <model-id>
+  spark-model-select --set-archive-path /archive
 """
 import glob
 import json
@@ -26,7 +26,7 @@ import urwid
 CONF = os.path.expanduser("~/.config/spark-vllm/model.conf")
 HUB = os.path.expanduser("~/.cache/huggingface/hub")
 WORKER = "gx10-02"
-PATH_SETTER = os.path.expanduser("~/.local/bin/vllm-model-set")
+PATH_SETTER = os.path.expanduser("~/.local/bin/spark-model-set")
 STACK_CONF = os.path.expanduser("~/.config/spark-vllm/stack.conf")
 STACK_SWITCH = os.path.expanduser("~/.local/bin/spark-stack-switch")
 TF_URL = os.environ.get("SPARK_TENSORFOLD_ENGINE_URL", "http://127.0.0.1:8000")
@@ -34,8 +34,70 @@ TF_PROFILE_DEFAULT = "mia-dsv41"
 TF_PROFILES_SCRIPT = os.path.expanduser("~/.local/bin/tensorfold-profiles.sh")
 LOCKS = os.path.expanduser("~/.config/spark-vllm/locked.conf")
 FLAGS_DIR = os.path.expanduser("~/.config/spark-vllm/flags")
-ARCHIVER = os.path.expanduser("~/.local/bin/vllm-model-archive.py")
+ARCHIVER = os.path.expanduser("~/.local/bin/spark-model-archive.py")
 ARCHIVE_LOG = os.path.expanduser("~/.config/spark-vllm/archive.log")
+CLUSTER_CONF = os.environ.get(
+    "SPARK_CLUSTER_CONF", os.path.expanduser("~/.config/spark/cluster.conf"))
+PAIRS_CONF = os.path.expanduser("~/.config/spark-vllm/pairs.conf")
+
+
+def cluster_map():
+    """Site node map; see spark-model-archive.cluster_map (same file format)."""
+    import re as _re
+    sections, cur = {}, None
+    try:
+        with open(CLUSTER_CONF) as f:
+            lines = f
+    except OSError:
+        lines = []
+    for line in lines:
+        line = line.strip()
+        m = _re.match(r"\[tp(\d+)\]", line)
+        if m:
+            cur = int(m.group(1))
+            sections.setdefault(cur, [])
+        elif cur and "=" in line and not line.startswith("#"):
+            k, _, v = line.partition("=")
+            names = [n for n in v.replace(",", " ").split() if n]
+            if k == "head" and names:
+                sections[cur] = names + [n for n in sections[cur] if n not in names]
+            elif k == "workers" and names:
+                sections[cur] = sections[cur] + [
+                    n for n in names if n not in sections[cur]]
+    if not sections:  # built-in default, identical to the archiver's
+        sections = {2: ["gx10-01", "gx10-02"],
+                    3: ["gx10-01", "gx10-02", "gx10-03"],
+                    4: ["gx10-01", "gx10-02", "gx10-03", "gx10-04"]}
+    return {tp: ns for tp, ns in sorted(sections.items()) if ns}
+
+
+def pair_nodes(tp):
+    return cluster_map().get(int(tp or 2), cluster_map().get(2, ["gx10-01"]))
+
+
+def read_pairs():
+    pairs, cur = {}, None
+    try:
+        with open(PAIRS_CONF) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    cur = line[1:-1].strip()
+                elif cur and "=" in line:
+                    k, _, v = line.partition("=")
+                    pairs.setdefault(cur, {})[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return pairs
+
+
+def pair_tp(mid):
+    try:
+        return int(read_pairs().get(mid, {}).get("tp") or 2)
+    except (TypeError, ValueError):
+        return 2
 
 
 def read_stack():
@@ -100,9 +162,9 @@ def node_order(res):
 
 
 def archive_call(*args, timeout=30):
-    """Run vllm-model-archive with --json and return its parsed result."""
+    """Run spark-model-archive with --json and return its parsed result."""
     if not os.path.exists(ARCHIVER):
-        return {"ok": False, "error": "vllm-model-archive.py not installed (run deploy.sh)",
+        return {"ok": False, "error": "spark-model-archive.py not installed (run deploy.sh)",
                 "models": [], "configured": False, "archive_path": ""}
     try:
         r = subprocess.run([sys.executable, ARCHIVER, *args, "--json"],
@@ -182,6 +244,17 @@ def archive_list():
             "note": "archive tool unavailable - run deploy.sh to enable x/u/p"}
 
 
+def tf_profile_tp(profile):
+    """TP degree of a TensorFold stack profile, from tensorfold-profiles.sh."""
+    try:
+        out = subprocess.run(
+            ["bash", "-c",
+             '. "$1"; printf "%s" "$(tf_profile_tp "$2")"', "tf",
+             TF_PROFILES_SCRIPT, profile],
+            capture_output=True, text=True, timeout=10)
+        return int(out.stdout.strip() or 2)
+    except Exception:
+        return 2
 def safe_name(mid):
     import re
     return re.sub(r"[^A-Za-z0-9_.-]", "_", mid.replace("/", "-"))[:60]
@@ -225,19 +298,22 @@ def gc_orphan_blobs():
 
 
 def delete_model(mid, confirm=True):
+    pair = pair_nodes(pair_tp(mid))
+    others = pair[1:] if len(pair) > 1 else []
     cur = active_vllm_model()
     if mid == cur:
         return f"REFUSED: {mid} is the currently used model - switch to another first"
     if mid in locks():
-        return f"REFUSED: {mid} is locked - unlock first (vllm-model-select --unlock {mid})"
+        return f"REFUSED: {mid} is locked - unlock first (spark-model-select --unlock {mid})"
     if confirm:
         ans = input(f"DELETE {mid} and all its cached data? [y/N] ").strip().lower()
         if ans not in ("y", "yes"):
             return "canceled"
     hdir = "models--" + mid.replace("/", "--")
     subprocess.run(["rm", "-rf", os.path.join(HUB, hdir)])
-    subprocess.run(["ssh", "-o", "BatchMode=yes", WORKER,
-                    f"rm -rf ~/.cache/huggingface/hub/{hdir}"], capture_output=True)
+    for n in others:
+        subprocess.run(["ssh", "-o", "BatchMode=yes", n,
+                        f"rm -rf ~/.cache/huggingface/hub/{hdir}"], capture_output=True)
     flags = os.path.join(FLAGS_DIR, safe_name(mid) + ".conf")
     if os.path.exists(flags):
         os.unlink(flags)
@@ -282,16 +358,18 @@ def scan_models():
         org, mod = name.split("--", 1)
         mid = f"{org}/{mod}"
         wmb = ""
-        try:
-            out = subprocess.run(
-                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
-                 WORKER, f"du -sm {d} 2>/dev/null | cut -f1"],
-                capture_output=True, text=True, timeout=12,
-            ).stdout.strip()
+        for n in pair_nodes(2)[1:] or [WORKER]:
+            try:
+                out = subprocess.run(
+                    ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
+                     n, f"du -sm {d} 2>/dev/null | cut -f1"],
+                    capture_output=True, text=True, timeout=12,
+                ).stdout.strip()
+            except Exception:
+                continue
             if out:
                 wmb = f"{int(out) / 1024:.1f} GB"
-        except Exception:
-            pass
+                break
         models.append({"id": mid, "worker": wmb})
     return models
 
@@ -306,7 +384,7 @@ def run_list():
                else (cur or "(no vLLM model)"))
     print(f"default: {default}")
     order = node_order(res)
-    print(f"{'MODEL':44} {'ENGINE':5} {'STATE':9} "
+    print(f"{'MODEL':44} {'ENGINE':5} {'TP':3} {'STATE':9} "
           + " ".join(f"{n.upper():>9}" for n in order) + "  status")
     # the second stack is not a cache entry, but it can be what the pair is serving - one row per profile
     st = read_stack()
@@ -314,13 +392,13 @@ def run_list():
     blank = " ".join(f"{'':>9}" for _ in order)
     for p in tf_profiles():
         is_cur = st.get("STACK") == "tensorfold" and p == prof
-        print(f"{'tensorfold:' + p:<44} {'tf':<5} {'stack':<9} {blank}  "
+        print(f"{'tensorfold:' + p:<44} {'tf':<5} {tf_profile_tp(p):<3} {'stack':<9} {blank}  "
               f"{'running' if tf_serving() and is_cur else 'stopped'}"
               f"{'  STACK' if is_cur else ''}")
     for m in res["models"]:
         per = m.get("nodes") or {}
         sizes = " ".join(f"{human((per.get(n) or {}).get('bytes') or 0):>9}" for n in order)
-        flags = []
+        flags = [f"tp{m.get('tp') or pair_tp(m['id'])}"]
         if m.get("current") or (m["id"] == cur and st["STACK"] != "tensorfold"):
             flags.append("current")
         if m.get("serving"):
@@ -331,7 +409,8 @@ def run_list():
             flags.append("HALF-ARCHIVED")
         if not m.get("cached"):
             flags.append("archived - unarchive to use")
-        print(f"{m['id']:<44} {m['engine']:<5} {m['state']:<9} {sizes}  {' '.join(flags)}")
+        print(f"{m['id']:<44} {m['engine']:<5} {m.get('tp') or pair_tp(m['id']):<3} "
+              f"{m['state']:<9} {sizes}  {' '.join(flags)}")
     print(f"\ncurrent: {default}"
           + (f" -> {conf.get('SERVED_MODEL_NAME', '')}" if cur else ""))
     for n in order:
@@ -455,7 +534,8 @@ class Selector:
                 state = "running" if m.get("serving") else "stopped"
             else:
                 state = "ARCHIVED" if archived else ("PARTIAL" if m.get("state") == "partial" else "cached")
-            text = (f"{curm}{mark} {m['id']:<40} {m['engine']:<5} {state:<8} {sizes}"
+            tpcol = f"{m.get('tp') or (2 if m.get('tf') else pair_tp(m['id'])):<3}"
+            text = (f"{curm}{mark} {m['id']:<38} {m['engine']:<5} {tpcol} {state:<8} {sizes}"
                     f"{'  CURR' if is_cur else ''}"
                     f"{'  LIVE' if m.get('serving') else ''}{'  STACK' if m.get('tf') and is_cur else ''}{locked}")
             attr = "arch" if archived else ("cur" if m["id"] == self.pending else "body")
@@ -541,7 +621,7 @@ class Selector:
         stk = read_stack()
         now = (f"tensorfold:{stk['TF_PROFILE']}" if stk.get("STACK") == "tensorfold"
                else f"{self.conf.get('MODEL_ID', '')} as {self.conf.get('SERVED_MODEL_NAME', '')}")
-        lines = [f" vllm-model-select | current: {now} | {n_cache} cached, {n_arch} archived",
+        lines = [f" spark-model-select | current: {now} | {n_cache} cached, {n_arch} archived",
                  " " + " | ".join(parts)]
         if self.bg:
             lines.append(f" \u23f3 {self.bg_label} running - footer shows the result")
@@ -578,7 +658,7 @@ class Selector:
             return True
         mid = row["id"]
         if row.get("tf"):
-            self.msg = "tensorfold is a stack, not a checkpoint - nothing to archive"
+            self.msg = "tensorfold is a stack, not an HF cache entry - nothing to archive"
             self.refresh()
             return True
         if not row.get("cached"):
@@ -634,7 +714,7 @@ class Selector:
             return True
         mid = row["id"]
         if row.get("tf"):
-            self.msg = "tensorfold is a stack, not a checkpoint - nothing to unarchive"
+            self.msg = "tensorfold is a stack, not an HF cache entry - nothing to unarchive"
             self.refresh()
             return True
         if not row.get("archived"):
@@ -1081,7 +1161,7 @@ def main():
     if "--set-archive-path" in sys.argv:
         args = sys.argv[sys.argv.index("--set-archive-path") + 1:]
         if not args:
-            print("usage: vllm-model-select --set-archive-path <dir>", file=sys.stderr)
+            print("usage: spark-model-select --set-archive-path <dir>", file=sys.stderr)
             sys.exit(2)
         res = archive_call("--set-path", args[0], timeout=60)
         if res.get("ok"):
@@ -1093,7 +1173,7 @@ def main():
         if flag in sys.argv:
             args = sys.argv[sys.argv.index(flag) + 1:]
             if not args:
-                print(f"usage: vllm-model-select {flag} <model-id>", file=sys.stderr)
+                print(f"usage: spark-model-select {flag} <model-id>", file=sys.stderr)
                 sys.exit(2)
             sys.exit(subprocess.run([sys.executable, ARCHIVER, flag, args[0]]).returncode)
     if "--selftest" in sys.argv:

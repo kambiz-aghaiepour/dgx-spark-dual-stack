@@ -85,8 +85,8 @@ require_vllm_cached() {  # refuse to stop TensorFold for a model that is not res
   mid=$(model_id)
   [ -n "$mid" ] || mid=$(stack_value VLLM_MODEL)
   [ -n "$mid" ] || die "no vLLM model selected (model.conf has no MODEL_ID)"
-  model_cached head "$mid" || die "vLLM model $mid is not cached on the head (archived? restore it first: vllm-model-archive.py --unarchive '$mid')"
-  model_cached worker "$mid" || die "vLLM model $mid is not cached on $WORKER (archived? restore it first: vllm-model-archive.py --unarchive '$mid')"
+  model_cached head "$mid" || die "vLLM model $mid is not cached on the head (archived? restore it first: spark-model-archive.py --unarchive '$mid')"
+  model_cached worker "$mid" || die "vLLM model $mid is not cached on $WORKER (archived? restore it first: spark-model-archive.py --unarchive '$mid')"
 }
 answers() { curl -fsS -m 3 "$1/v1/models" >/dev/null 2>&1; }
 

@@ -69,7 +69,7 @@ sudo mkfs.ext4 -m 0 -L archive /dev/sda          # after wipefs; USB SSD
 sudo mkdir -p /archive && sudo mount /dev/sda /archive
 echo "UUID=$(sudo blkid -s UUID -o value /dev/sda)  /archive  ext4  defaults,noatime,nofail,x-systemd.device-timeout=10  0  2" | sudo tee -a /etc/fstab
 sudo chown kambiz:kambiz /archive
-vllm-model-archive --set-path /archive --node all    # both nodes, reported per node
+spark-model-archive --set-path /archive --node all    # both nodes, reported per node
 # in the TUI: p offers a detected /archive and then asks about the worker
 ```
 
@@ -123,8 +123,8 @@ Then deploy:
 `~/.config/spark-vllm/`, then:
 
 - builds the selector venv (`~/.local/share/vllm-tui/venv`, `urwid==4.2.5`) via
-  `scripts/setup-tui-venv.sh` and installs `vllm-model-select` as a **wrapper**
-  around `vllm-model-select.py` — system python has no `urwid`, so a symlink to
+  `scripts/setup-tui-venv.sh` and installs `spark-model-select` as a **wrapper**
+  around `spark-model-select.py` — system python has no `urwid`, so a symlink to
   the `.py` would break both `--status` and the TUI;
 - installs `scripts/mods/busy-loop-fix` into `~/spark-vllm-docker/mods/` (the
   launch script applies it on every start; `instanttensor-hybrid-draft-loader`
@@ -185,7 +185,7 @@ pulled once on the head and synced to the worker by the runbook.
 
 ```bash
 ./scripts/verify-deployment.sh  # repo vs installed artifacts, wrapper, urwid, mods, units
-vllm-model-select --status      # model.conf / service / watchdog / live engine
+spark-model-select --status      # model.conf / service / watchdog / live engine
 curl -s http://127.0.0.1:8000/v1/models
 ```
 

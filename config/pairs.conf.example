@@ -1,0 +1,6 @@
+# model/engine/TP registry (spark-model-set writes it; edit to override).
+# tp selects the node set from cluster.conf: archive/lock/delete fan out to it.
+
+[drowzeys/keys-Qwen3.8-Flash-Next-NVFP4-dual-ablit-house-qsa-L3-47]
+engine=miaai
+tp=2

@@ -41,7 +41,7 @@ closed). Appears next to `Failed with result 'signal'`. Not a failure.
 ## 3. Page-cache OOM race (GB10 unified memory)
 
 Loading a ~124 GB checkpoint with page-cache still holding it can push the
-engine into startup OOM. `vllm-model-set --apply` evicts the checkpoint from
+engine into startup OOM. `spark-model-set --apply` evicts the checkpoint from
 cache on both nodes before start (`spark-vllm-evict-cache.py`). If you see a
 startup OOM, run the evict + retry:
 

@@ -1,18 +1,25 @@
 #!/bin/bash
 set -euo pipefail
-# vllm-model-set <hf-model-id> [served-name] [--apply]
-# Phase 1 model selector: writes the boot default into model.conf; --apply
-# restarts the cluster (watchdog-disciplined) with the verified-readiness gate.
+# spark-model-set <hf-model-id> [served-name] [--tp N] [--engine NAME] [--apply]
+# Phase 1 model selector: writes the boot default into model.conf and registers the
+# engine/TP pair; --apply restarts the cluster (watchdog-disciplined).
+# The TP degree selects the node set from ~/.config/spark/cluster.conf: TP=2
+# head+1 worker, TP=3 head+2, TP=4 head+3. Archive/lock/delete fan out to it.
 CONF="${SPARK_VLLM_MODEL_CONF:-$HOME/.config/spark-vllm/model.conf}"
-ID="${1:?usage: vllm-model-set <hf-model-id> [served-name] [--apply]}"; shift || true
-ALIAS=""; APPLY=false
-for a in "$@"; do
-  case "$a" in
+PAIRS="${SPARK_VLLM_PAIRS_CONF:-$HOME/.config/spark-vllm/pairs.conf}"
+ID="${1:?usage: spark-model-set <hf-model-id> [served-name] [--tp N] [--engine NAME] [--apply]}"; shift || true
+ALIAS=""; APPLY=false; TP=""; ENGINE=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --apply) APPLY=true ;;
+    --tp) TP="$2"; shift ;;
+    --engine) ENGINE="$2"; shift ;;
     -*) : ;;
-    *) ALIAS="$a" ;;
+    *) [ -z "$ALIAS" ] && ALIAS="$1" ;;
   esac
+  shift
 done
+case "$TP" in "") TP=2 ;; 2|3|4) : ;; *) echo "spark-model-set: --tp must be 2, 3 or 4" >&2; exit 2 ;; esac
 [ -n "$ALIAS" ] || ALIAS="$ID"
 HUB="$HOME/.cache/huggingface/hub"
 PAT="models--${ID//\//--}*"
@@ -31,13 +38,44 @@ if [ -z "$FLAGS_FILE" ]; then
     FLAGS_FILE="$HOME/.config/spark-vllm/flags/deepseek-v4.conf"
   fi
 fi
+# pair registry: engine + TP for archive/lock fan-out (spark-model-archive reads it)
+if [ -z "$ENGINE" ]; then
+  ENGINE=$(awk -v id="$ID" '
+    $0 == "[" id "]" { insec = 1; next }
+    /^\[/ { insec = 0 }
+    insec && $1 == "engine=" { sub(/^engine=/, ""); print; exit }
+  ' "$PAIRS" 2>/dev/null)
+  [ -n "$ENGINE" ] || { case "$ID" in *Qwen3.8-Flash-Next-NVFP4*) ENGINE=miaai ;; *) ENGINE=b12x ;; esac; }
+fi
+if [ "$TP" != 2 ] || ! grep -q "^\[$ID\]" "$PAIRS" 2>/dev/null; then
+  umask 077
+  tmp=$(mktemp)
+  awk -v id="$ID" -v eng="$ENGINE" -v tp="$TP" '
+    BEGIN { done = 0 }
+    $0 == "[" id "]" { insec = 1; print; next }
+    /^\[/ {
+      if (insec) { print "engine=" eng; print "tp=" tp; insec = 0; done = 1 }
+      print; next
+    }
+    { if (!insec) print }
+    END {
+      if (insec) { print "engine=" eng; print "tp=" tp; done = 1 }
+      if (!done) { print ""; print "[" id "]"; print "engine=" eng; print "tp=" tp }
+    }
+  ' "$PAIRS" 2>/dev/null > "$tmp" || : > "$tmp"
+  [ -s "$tmp" ] || printf "[%s]\nengine=%s\ntp=%s\n" "$ID" "$ENGINE" "$TP" > "$tmp"
+  mv "$tmp" "$PAIRS"
+fi
 umask 077
 cat > "$CONF" <<EOF
-# vLLM boot model (managed by vllm-model-set). One flag per line in FLAGS_FILE.
+# vLLM boot model (managed by spark-model-set). One flag per line in FLAGS_FILE.
 MODEL_ID=$ID
 SERVED_MODEL_NAME=$ALIAS
+TP=$TP
+ENGINE=$ENGINE
 FLAGS_FILE=$FLAGS_FILE
 EOF
+echo "pair: $ID engine=$ENGINE tp=$TP (nodes: head + $((TP-1)) worker(s) per cluster.conf)"
 echo "--- model.conf updated (backup: model.conf.bak) ---"; cat "$CONF"
 # Keep the parked vLLM choice in stack.conf, even when applying is deferred. The
 # archive helper treats that model as the default only while STACK=vllm.
@@ -65,7 +103,7 @@ if $APPLY; then
     echo ">>> Interrupt (Ctrl-C/TERM) received: the switch continues in the background."
     echo "    The engine restart proceeds on its own (systemd keeps it running)."
     echo "    Check status with any of:"
-    echo "      vllm-model-select --status                # one-shot summary"
+    echo "      spark-model-select --status                # one-shot summary"
     echo "      systemctl --user status spark-vllm-podman.service | head -5"
     echo "      journalctl --user -u spark-vllm-podman.service -f"
     echo "      curl -s http://127.0.0.1:8000/v1/models"
