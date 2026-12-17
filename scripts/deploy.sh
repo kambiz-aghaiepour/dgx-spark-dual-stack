@@ -36,7 +36,7 @@ for arg in "$@"; do
 done
 
 echo "==> installing scripts -> ~/.local/bin"
-install -m 0755 "$HERE"/scripts/{tensorfold-profiles.sh,spark-tensorfold-start,spark-tensorfold-stop,spark-tensorfold-health,spark-tensorfold-watchdog,spark-stack-switch,setup-glm1104-recipe.sh} \
+install -m 0755 "$HERE"/scripts/{tensorfold-profiles.sh,spark-tensorfold-start,spark-tensorfold-stop,spark-tensorfold-health,spark-tensorfold-watchdog,spark-stack-switch,setup-glm1104-recipe.sh,spark-model-set,spark-model-archive,spark-model-archive.py,migrate-spark-names-once.sh} \
   "$HOME/.local/bin/"
 install -m 0755 "$HERE"/scripts/dgx-engine-info.py "$HOME/.local/bin/"
 
@@ -58,10 +58,13 @@ if [ "$FORCE_CONFIG" = 1 ]; then
   mkdir -p "$CONF_DIR"
   install -m 0644 "$HERE/config/cluster.conf.template" "$CLUSTER_CONF"
   install -m 0644 "$HERE/config/stack.conf.template" "$STACK_CONF"
-else
-  [ -f "$CLUSTER_CONF" ] || echo "==> note: no $CLUSTER_CONF (deploy --force-config)"
-  [ -f "$STACK_CONF" ] || echo "==> note: no $STACK_CONF (deploy --force-config)"
 fi
+if [ ! -e "$CONF_DIR/pairs.conf" ] && [ -e "$HERE/config/pairs.conf.example" ]; then
+  install -m 0600 "$HERE/config/pairs.conf.example" "$CONF_DIR/pairs.conf"
+  echo "    pairs.conf seeded (engine/TP registry; spark-model-set maintains it)"
+fi
+[ -f "$CLUSTER_CONF" ] || echo "==> note: no $CLUSTER_CONF (deploy --force-config)"
+[ -f "$STACK_CONF" ] || echo "==> note: no $STACK_CONF (deploy --force-config)"
 
 if [ "$ALL" = 1 ]; then
   for w in "${WORKERS[@]}"; do

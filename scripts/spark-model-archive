@@ -1,0 +1,9 @@
+#!/bin/sh
+# spark-model-archive - run the archive helper with this node's system python.
+#
+# The helper is stdlib-only, so unlike spark-model-select it needs no urwid venv.
+# It lives next to this wrapper as spark-model-archive.py; the head reaches the
+# worker's copy over ssh by that path, so keep the two names together.
+set -e
+here=$(dirname "$(readlink -f "$0")")
+exec python3 "$here/spark-model-archive.py" "$@"

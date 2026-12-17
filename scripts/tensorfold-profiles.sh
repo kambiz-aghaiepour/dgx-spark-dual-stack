@@ -8,7 +8,8 @@
 # One systemd unit (spark-tensorfold.service) runs the profile, and spark-stack-switch keeps that
 # unit's boot enablement in step with stack.conf.
 #
-# Sourced by spark-stack-switch, spark-tensorfold-start|stop and spark-tensorfold-watchdog.
+# Sourced by spark-stack-switch, spark-tensorfold-start|stop, spark-tensorfold-watchdog and
+# spark-model-select (tf_profile_tp feeds the TP column and the archive node fan-out).
 # Overridable for tests: SPARK_GLM1104_DIR, SPARK_GLM1104_MODEL, SPARK_GLM1104_CONTAINER,
 # SPARK_GLM1104_ENV, SPARK_STACK_CONF.
 
@@ -59,6 +60,10 @@ tf_profile_start_script() {  # $1 profile -> the recipe's start (TP=3 on a switc
 
 tf_profile_stop_script() {  # $1 profile -> the recipe's stop
   echo "stop-tp3.sh"
+}
+
+tf_profile_tp() {  # $1 profile -> tensor-parallel degree (selector TP column, node fan-out)
+  echo 3
 }
 
 tf_profile_note() {  # $1 profile -> one line for logs

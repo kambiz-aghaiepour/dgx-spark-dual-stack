@@ -1,0 +1,155 @@
+#!/bin/bash
+set -euo pipefail
+# spark-model-set <hf-model-id> [served-name] [--tp N] [--engine NAME] [--apply]
+# Phase 1 model selector: writes the boot default into model.conf and registers the
+# engine/TP pair; --apply restarts the cluster (watchdog-disciplined).
+# The TP degree selects the node set from ~/.config/spark/cluster.conf: TP=2
+# head+1 worker, TP=3 head+2, TP=4 head+3. Archive/lock/delete fan out to it.
+CONF="${SPARK_VLLM_MODEL_CONF:-$HOME/.config/spark-vllm/model.conf}"
+PAIRS="${SPARK_VLLM_PAIRS_CONF:-$HOME/.config/spark-vllm/pairs.conf}"
+ID="${1:?usage: spark-model-set <hf-model-id> [served-name] [--tp N] [--engine NAME] [--apply]}"; shift || true
+ALIAS=""; APPLY=false; TP=""; ENGINE=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --apply) APPLY=true ;;
+    --tp) TP="$2"; shift ;;
+    --engine) ENGINE="$2"; shift ;;
+    -*) : ;;
+    *) [ -z "$ALIAS" ] && ALIAS="$1" ;;
+  esac
+  shift
+done
+case "$TP" in "") TP=2 ;; 2|3|4) : ;; *) echo "spark-model-set: --tp must be 2, 3 or 4" >&2; exit 2 ;; esac
+[ -n "$ALIAS" ] || ALIAS="$ID"
+HUB="$HOME/.cache/huggingface/hub"
+PAT="models--${ID//\//--}*"
+if ls -d "$HUB"/$PAT >/dev/null 2>&1; then
+  echo "cached on head: yes ($(du -sh "$HUB"/$PAT 2>/dev/null | cut -f1))"
+else
+  echo "WARNING: not found on head cache — run: hf-download.sh  -c"
+fi
+[ -f "$CONF" ] && cp "$CONF" "$CONF.bak"
+FLAGS_FILE="${FLAGS_FILE:-}"
+if [ -z "$FLAGS_FILE" ]; then
+  SAFE="$(echo "$ID" | sed 's|/|-|g; s|\.|_|g' | cut -c1-60)"
+  if [ -f "$HOME/.config/spark-vllm/flags/$SAFE.conf" ]; then
+    FLAGS_FILE="$HOME/.config/spark-vllm/flags/$SAFE.conf"
+  else
+    FLAGS_FILE="$HOME/.config/spark-vllm/flags/deepseek-v4.conf"
+  fi
+fi
+# pair registry: engine + TP for archive/lock fan-out (spark-model-archive reads it)
+if [ -z "$ENGINE" ]; then
+  ENGINE=$(awk -v id="$ID" '
+    $0 == "[" id "]" { insec = 1; next }
+    /^\[/ { insec = 0 }
+    insec && $1 == "engine=" { sub(/^engine=/, ""); print; exit }
+  ' "$PAIRS" 2>/dev/null)
+  [ -n "$ENGINE" ] || { case "$ID" in *Qwen3.8-Flash-Next-NVFP4*) ENGINE=miaai ;; *) ENGINE=b12x ;; esac; }
+fi
+if [ "$TP" != 2 ] || ! grep -q "^\[$ID\]" "$PAIRS" 2>/dev/null; then
+  umask 077
+  tmp=$(mktemp)
+  awk -v id="$ID" -v eng="$ENGINE" -v tp="$TP" '
+    BEGIN { done = 0 }
+    $0 == "[" id "]" { insec = 1; print; next }
+    /^\[/ {
+      if (insec) { print "engine=" eng; print "tp=" tp; insec = 0; done = 1 }
+      print; next
+    }
+    { if (!insec) print }
+    END {
+      if (insec) { print "engine=" eng; print "tp=" tp; done = 1 }
+      if (!done) { print ""; print "[" id "]"; print "engine=" eng; print "tp=" tp }
+    }
+  ' "$PAIRS" 2>/dev/null > "$tmp" || : > "$tmp"
+  [ -s "$tmp" ] || printf "[%s]\nengine=%s\ntp=%s\n" "$ID" "$ENGINE" "$TP" > "$tmp"
+  mv "$tmp" "$PAIRS"
+fi
+umask 077
+cat > "$CONF" <<EOF
+# vLLM boot model (managed by spark-model-set). One flag per line in FLAGS_FILE.
+MODEL_ID=$ID
+SERVED_MODEL_NAME=$ALIAS
+TP=$TP
+ENGINE=$ENGINE
+FLAGS_FILE=$FLAGS_FILE
+EOF
+echo "pair: $ID engine=$ENGINE tp=$TP (nodes: head + $((TP-1)) worker(s) per cluster.conf)"
+echo "--- model.conf updated (backup: model.conf.bak) ---"; cat "$CONF"
+# Keep the parked vLLM choice in stack.conf, even when applying is deferred. The
+# archive helper treats that model as the default only while STACK=vllm.
+STACKF="${SPARK_STACK_CONF:-$HOME/.config/spark-vllm/stack.conf}"
+if [ -f "$STACKF" ]; then
+  tmp=$(mktemp)
+  awk -v id="$ID" '
+    /^VLLM_MODEL=/ { print "VLLM_MODEL=" id; seen=1; next }
+    { print }
+    END { if (!seen) print "VLLM_MODEL=" id }
+  ' "$STACKF" > "$tmp"
+  mv "$tmp" "$STACKF"
+fi
+if $APPLY; then
+  export XDG_RUNTIME_DIR=/run/user/1000
+  # The switch refuses to stop the live TensorFold stack when this checkpoint is not
+  # resident on both nodes; abort here instead of leaving no engine running.
+  echo "checking the target model and stopping the other stack"
+  "$HOME/.local/bin/spark-stack-switch" vllm || {
+    echo "not starting vLLM: the stack switch refused (see above)."
+    exit 1
+  }
+  apply_int() {
+    echo ""
+    echo ">>> Interrupt (Ctrl-C/TERM) received: the switch continues in the background."
+    echo "    The engine restart proceeds on its own (systemd keeps it running)."
+    echo "    Check status with any of:"
+    echo "      spark-model-select --status                # one-shot summary"
+    echo "      systemctl --user status spark-vllm-podman.service | head -5"
+    echo "      journalctl --user -u spark-vllm-podman.service -f"
+    echo "      curl -s http://127.0.0.1:8000/v1/models"
+    systemctl --user --no-block start spark-vllm-health.service 2>/dev/null || true
+    sleep 1
+    echo "watchdog: $(systemctl --user is-active spark-vllm-health.service) (will follow engine)"
+    exit 130
+  }
+  trap apply_int INT TERM
+  echo "applying: watchdog paused -> restart -> verify -> watchdog restored"
+  systemctl --user stop spark-vllm-health.service 2>/dev/null
+  systemctl --user stop spark-vllm-podman.service 2>/dev/null
+  # Dual-stack: remove whichever stack's container(s) are left (b12x
+  # vllm_node and/or model-native vllm-fn), on both nodes.
+  podman rm -f vllm_node >/dev/null 2>&1
+  podman rm -f vllm-fn >/dev/null 2>&1
+  ssh -o BatchMode=yes gx10-02 "podman rm -f vllm_node >/dev/null 2>&1" || true
+  ssh -o BatchMode=yes gx10-02 "podman rm -f vllm-fn >/dev/null 2>&1" || true
+  # GB10 unified memory: release the checkpoint's page cache before loading so
+  # it can't push the engine into a startup OOM (proven race on this kit).
+  MDIR="$HOME/.cache/huggingface/hub/models--${ID//\//--}"
+  python3 "$HOME/.local/bin/spark-vllm-evict-cache.py" "$MDIR" 2>/dev/null || true
+  ssh -o BatchMode=yes gx10-02 "python3 ~/.local/bin/spark-vllm-evict-cache.py \"\$HOME/.cache/huggingface/hub/models--${ID//\//--}\"" 2>/dev/null || true
+  systemctl --user reset-failed spark-vllm-podman.service 2>/dev/null
+  systemctl --user start spark-vllm-podman.service
+  for i in $(seq 1 120); do
+    T=$(python3 - <<PY
+import time,urllib.request,json
+t=time.time()
+try:
+    r=urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8000/v1/chat/completions",
+        data=json.dumps({"model":"$ALIAS","messages":[{"role":"user","content":"hi"}],"max_tokens":1}).encode(),
+        headers={"Content-Type":"application/json"}),timeout=8)
+    print(f"{time.time()-t:.2f}")
+except Exception: print(999)
+PY
+)
+    if python3 -c "exit(0 if $T < 10 else 1)" 2>/dev/null; then echo "engine ready (smoke ${T}s)"; break; fi
+    ELAPSED="$(( i*15/60 ))m$(( (i*15)%60 ))s"
+    LAST=$(journalctl --user -u spark-vllm-podman.service -n 60 --no-pager 2>/dev/null \
+        | grep -E "Resolved architecture|Initializing a V1|Loading model|GPU KV cache|ERROR|Exception|Error with" \
+        | tail -1 | sed 's/^.*spark-vllm-podman-start-select\[[0-9]*\]://' | cut -c1-110)
+    echo "[$i/120 ${ELAPSED}] engine still starting${LAST:+ | $LAST}"
+    sleep 15
+  done
+  systemctl --user --no-block start spark-vllm-health.service
+  sleep 1
+  echo "watchdog: $(systemctl --user is-active spark-vllm-health.service)"
+fi
