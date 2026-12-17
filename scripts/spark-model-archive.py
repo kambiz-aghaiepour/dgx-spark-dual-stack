@@ -936,7 +936,7 @@ def archive_local(mid, stage="commit", dry_run=False):
                    "freed_est_bytes": freed_est, "fits": fits,
                    "archive_dir": adir, "archive_path": conf["path"],
                    "archive_free_bytes": disk.free,
-                   "cache_free_bytes": shutil.disk_usage(CACHE_ROOT).free}
+                   "cache_free_bytes": _disk_free(CACHE_ROOT)}
 
     if not fits:
         return 3, {"ok": False, "error": "archive disk full", "needed_bytes": pay["bytes"],
@@ -1197,13 +1197,22 @@ def op_unarchive(mid, dry_run=False, prune=False, scope="all", timeout=7200):
 
 # ---------------------------------------------------------------------- status
 
+def _disk_free(path):
+    # a node without ~/.cache/huggingface/hub yet (fresh worker) still
+    # reports free on the nearest ancestor that exists
+    p = path
+    while p and not os.path.isdir(p):
+        p = os.path.dirname(p)
+    return shutil.disk_usage(p or "/").free
+
+
 def _node_status_local():
     conf = archive_conf()
     out = {"ok": True, "node": _self_name(), "configured": bool(conf["path"]),
            "archive_path": conf["path"], "min_free_gb": conf["min_free_gb"],
            "suggested_path": detected_archive_path(),
            "cache_root": CACHE_ROOT,
-           "cache_free_bytes": shutil.disk_usage(CACHE_ROOT).free,
+           "cache_free_bytes": _disk_free(CACHE_ROOT),
            "archived": sorted(scan_archived(conf["path"]))}
     if conf["path"] and os.path.isdir(conf["path"]):
         d = shutil.disk_usage(conf["path"])
